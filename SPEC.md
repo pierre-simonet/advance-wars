@@ -101,12 +101,24 @@ selected (not with fog of war on).
 
 ## AI
 
-The AI is a heuristic. For each unit it scores every tile it can reach
-together with the best action there: capturing (infantry), attacking when the
-damage trade is favourable, or else moving closer to an objective (buildings
-for infantry, enemy units and the enemy HQ for the others). Artillery prefers
-tiles 2 to 3 away from an enemy. It then recruits (infantry up to 3, then tanks
-and one artillery) and ends its turn. The AI ignores fog of war.
+Three levels, chosen on the start screen when playing vs AI and stored in the
+match (`options.difficulty`; a save without it plays as Normal). No level gets
+extra money or vision. All levels ignore fog of war.
+
+- **Normal** is a heuristic. For each unit it scores every tile it can reach
+  together with the best action there: capturing (infantry), attacking when the
+  damage trade is favourable, or else moving closer to an objective (buildings
+  for infantry, enemy units and the enemy HQ for the others). Artillery prefers
+  tiles 2 to 3 away from an enemy. It then recruits (infantry up to 3, then
+  tanks and one artillery) and ends its turn.
+- **Easy** scores the same way but about half the time settles for one of its
+  next-best options, takes fights it should not, sometimes skips recruiting and
+  buys mostly infantry and scouts.
+- **Hard** takes its five best-scored options for a unit, plays each one out
+  followed by the enemy's whole reply turn (as Normal would play it), and keeps
+  the option that leaves the best position (unit value, buildings, capture
+  progress). It also values finishing damaged units, hunting artillery and
+  clearing enemies near its HQ, and buys to counter the enemy's tanks.
 
 ## Fog of war (optional, chosen at start)
 
@@ -121,3 +133,33 @@ and one artillery) and ends its turn. The AI ignores fog of war.
 
 The match is stored in `localStorage` after every action and restored on page
 load. If storage is unavailable the game still runs, without saves.
+
+## Interface
+
+- **Selecting.** Tap one of your units. Blue tiles show where it can move. A
+  red outline shows every tile it could hit this turn, moving included, and a
+  crosshair marks each enemy inside it. Enemies it can hit without moving are
+  tinted red with the damage they would take.
+- **Commanding.** Tap a blue tile to move; a command menu opens next to the
+  unit with the commands that apply: Fire, Capture, Wait, Cancel. Tap the
+  selected unit to open the menu without moving. Cancel takes the move back
+  (not with fog of war on).
+- **Attacking.** Tapping a target shows the forecast (HP both units end with)
+  and asks for confirmation.
+- **Enemy reach.** Tap an enemy unit to see where it can move and what it can
+  hit next turn.
+- **Recruiting.** Tap your empty HQ or city. Each row shows the unit's cost,
+  move, range, vision, role and matchups before you pay.
+- **Info box.** The tile under the cursor (name, defense, owner) and the unit
+  on it (HP, move, range).
+- **End turn** asks for confirmation if some of your units have not acted.
+- **Enemy turn.** Tap the map to fast-forward it. Under fog, nothing that
+  happens on a tile you cannot see is shown.
+- **Guide.** The `?` button opens How to play, Units and Terrain at any time.
+  It opens by itself the first time a match is started on a device. In the
+  guide a unit is "strong against" every type it deals 7 or more base damage
+  to, and "vulnerable to" every type that deals 7 or more to it.
+- **Sound.** Synthesised effects; the note button mutes them and the choice is
+  remembered.
+- A unit that has acted is drawn greyed out. A damaged unit shows its HP. A
+  unit hidden behind a mountain or building is drawn through it.

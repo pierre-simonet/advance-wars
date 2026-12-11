@@ -37,7 +37,7 @@ export function emptyState(overrides = {}) {
   };
 }
 
-export function createGame({ seed = 1, mode = 'hotseat', fog = false } = {}) {
+export function createGame({ seed = 1, mode = 'hotseat', fog = false, difficulty = 'normal' } = {}) {
   const { tiles, buildings } = generateMap(seed);
   const units = [];
   let nextId = 1;
@@ -50,7 +50,7 @@ export function createGame({ seed = 1, mode = 'hotseat', fog = false } = {}) {
       units.push({ id: nextId++, type, owner, x, y, hp: MAX_HP, moved: false, done: false });
     }
   }
-  const state = emptyState({ seed, tiles, buildings, units, nextId, options: { mode, fog } });
+  const state = emptyState({ seed, tiles, buildings, units, nextId, options: { mode, fog, difficulty } });
   state.funds[0] = incomeFor(state, 0);
   return state;
 }
@@ -151,6 +151,30 @@ export function computeDamage(state, attacker, defender) {
 
 function canCounter(attacker, defender) {
   return !UNITS[attacker.type].indirect && !UNITS[defender.type].indirect && manhattan(attacker, defender) === 1;
+}
+
+/**
+ * Every tile `unit` could hit this turn, as a Set of tile indexes: the attack
+ * ring around each tile it may stop on. A unit that has moved, or that cannot
+ * fire after moving, only reaches from where it stands. Empty once it has acted.
+ */
+export function attackReach(state, unit) {
+  const reach = new Set();
+  if (unit.done) return reach;
+  const { minRange, maxRange, indirect } = UNITS[unit.type];
+  const from = unit.moved || indirect ? [idx(unit.x, unit.y)] : movementRange(state, unit).stops;
+  for (const s of from) {
+    const sx = s % SIZE;
+    const sy = Math.floor(s / SIZE);
+    for (let dy = -maxRange; dy <= maxRange; dy++) {
+      const span = maxRange - Math.abs(dy);
+      for (let dx = -span; dx <= span; dx++) {
+        if (Math.abs(dx) + Math.abs(dy) < minRange) continue;
+        if (inBounds(sx + dx, sy + dy)) reach.add(idx(sx + dx, sy + dy));
+      }
+    }
+  }
+  return reach;
 }
 
 /** { damage, counter } for an attack, without applying it. */

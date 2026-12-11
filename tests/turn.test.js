@@ -158,7 +158,7 @@ test('a new game has the expected starting position and survives JSON', () => {
   assert.deepEqual(s.funds, [100, 0]);
   assert.equal(s.current, 0);
   assert.equal(s.winner, null);
-  assert.deepEqual(s.options, { mode: 'ai', fog: true });
+  assert.deepEqual(s.options, { mode: 'ai', fog: true, difficulty: 'normal' });
   const copy = JSON.parse(JSON.stringify(s));
   assert.deepEqual(copy, s);
   assert.deepEqual(legalActions(copy), legalActions(s));

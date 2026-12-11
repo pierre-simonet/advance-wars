@@ -1,22 +1,35 @@
 // Heuristic AI. Pure: reads a state, returns one legal action for the current
 // player. Call it repeatedly until it returns {type:'endTurn'}.
+//
+// Three levels, read from state.options.difficulty (anything else = normal):
+//   easy    often settles for a merely good option, takes bad fights, buys cheap
+//   normal  the baseline: best-scored option, deterministic
+//   hard    looks one enemy turn ahead before committing each unit, finishes
+//           wounded units, guards its HQ and buys to counter. No extra money
+//           or vision.
 
-import { SIZE, TERRAIN, UNITS, UNIT_CAP, HQ_POS } from './data.js';
+import { SIZE, TERRAIN, UNITS, UNIT_CAP, HQ_POS, CAPTURE_POINTS } from './data.js';
 import {
   DIRS, idx, inBounds, manhattan, movementRange, canAttack, previewAttack,
-  buildingAt, canRecruit,
+  buildingAt, canRecruit, applyAction,
 } from './logic.js';
+
+export const DIFFICULTIES = ['easy', 'normal', 'hard'];
 
 const UNREACHABLE = 999;
 const ORDER = { artillery: 0, tank: 1, scout: 2, infantry: 3 };
 
-export function aiNextAction(state) {
+const levelOf = (state) => (DIFFICULTIES.includes(state.options?.difficulty) ? state.options.difficulty : 'normal');
+
+/** `rnd` is only used on easy; normal and hard are deterministic. */
+export function aiNextAction(state, rnd = Math.random) {
+  const level = levelOf(state);
   const player = state.current;
   const pending = state.units
     .filter((u) => u.owner === player && !u.done)
     .sort((a, b) => ORDER[a.type] - ORDER[b.type] || a.id - b.id);
-  if (pending.length > 0) return planUnit(state, pending[0]);
-  return planRecruit(state) ?? { type: 'endTurn' };
+  if (pending.length > 0) return planUnit(state, pending[0], level, rnd);
+  return planRecruit(state, level, rnd) ?? { type: 'endTurn' };
 }
 
 /**
@@ -68,24 +81,58 @@ function objectives(state, unit) {
   return [...enemies, HQ_POS[1 - unit.owner]];
 }
 
-function planUnit(state, unit) {
+/** Material, buildings and capture progress from `player`'s side. Hard only. */
+function evaluate(state, player) {
+  if (state.winner !== null) return state.winner === player ? 1e6 : -1e6;
+  let v = 0;
+  for (const u of state.units) v += (u.owner === player ? 1 : -1) * UNITS[u.type].cost * (0.35 + 0.065 * u.hp);
+  for (const b of state.buildings) {
+    if (b.type !== 'hq' && b.owner !== null) v += b.owner === player ? 260 : -260;
+    if (b.capture < CAPTURE_POINTS) {
+      const holder = state.units.find((u) => u.x === b.x && u.y === b.y);
+      if (holder) v += (holder.owner === player ? 1 : -1) * (CAPTURE_POINTS - b.capture) * (b.type === 'hq' ? 150 : 13);
+    }
+  }
+  return v;
+}
+
+/** The state after the other side has played its whole turn the way the normal AI would. */
+function afterEnemyTurn(state) {
+  if (state.winner !== null) return state;
+  let s = applyAction({ ...state, options: { ...state.options, difficulty: 'normal' } }, { type: 'endTurn' });
+  const enemy = s.current;
+  for (let i = 0; i < 60 && s.winner === null && s.current === enemy; i++) {
+    const action = aiNextAction(s);
+    if (action.type === 'endTurn') break;
+    s = applyAction(s, action);
+  }
+  return s;
+}
+
+const LOOKAHEAD = 5; // options per unit that get the one-turn lookahead
+
+function planUnit(state, unit, level, rnd) {
   const player = unit.owner;
   const spec = UNITS[unit.type];
+  const hard = level === 'hard';
+  const easy = level === 'easy';
   const enemies = state.units.filter((u) => u.owner !== player);
   const field = distanceField(state, spec.cls, objectives(state, unit));
   const here = idx(unit.x, unit.y);
   const tiles = unit.moved ? [here] : [...movementRange(state, unit).stops].sort((a, b) => a - b);
+  const myHq = HQ_POS[player];
+  const counterWeight = hard ? 1 : 0.6;
 
-  let best = null;
-  const consider = (score, tile, action) => {
-    if (best === null || score > best.score) best = { score, tile, action };
-  };
+  const options = [];
+  let progress = 0; // how good the tile itself is, set per tile below
+  const consider = (score, tile, action) => options.push({ score, tile, action, progress });
 
   for (const tile of tiles) {
     const x = tile % SIZE;
     const y = Math.floor(tile / SIZE);
     const virt = { ...unit, x, y, moved: unit.moved || tile !== here };
     const defense = TERRAIN[state.tiles[tile]].defense;
+    progress = -field[tile] * 10 + defense * 3;
 
     // Capture.
     const b = buildingAt(state, x, y);
@@ -97,10 +144,16 @@ function planUnit(state, unit) {
     for (const e of enemies) {
       if (!canAttack(virt, e)) continue;
       const { damage, counter } = previewAttack(state, virt, e);
-      let value = damage * UNITS[e.type].cost - 0.6 * counter * spec.cost;
-      if (damage >= e.hp) value += 300;
+      let value = damage * UNITS[e.type].cost - counterWeight * counter * spec.cost;
+      if (damage >= e.hp) value += hard ? 600 : 300;
       const eb = buildingAt(state, e.x, e.y);
       if (eb && eb.owner !== e.owner && UNITS[e.type].captures) value += eb.type === 'hq' ? 3000 : 400;
+      if (hard) {
+        value += (10 - e.hp) * 12; // finish what is already hurt
+        if (manhattan(e, myHq) <= 3) value += 250; // clear the home ground
+        if (UNITS[e.type].indirect) value += 120; // guns are worth hunting
+      }
+      if (easy) value += 150; // picks fights it should not
       if (value <= 0) continue;
       consider(1000 + value + defense * 5, tile, { type: 'attack', unitId: unit.id, targetId: e.id });
     }
@@ -121,21 +174,67 @@ function planUnit(state, unit) {
     consider(score, tile, { type: 'wait', unitId: unit.id });
   }
 
+  // Stable order: best score first, earliest considered first among equals.
+  let best = options[0];
+  for (const o of options) if (o.score > best.score) best = o;
+  if (easy && options.length > 1 && rnd() < 0.55) {
+    const ranked = options.map((o, i) => [o, i]).sort((p, q) => q[0].score - p[0].score || p[1] - q[1]);
+    best = ranked[Math.min(ranked.length - 1, 1 + Math.floor(rnd() * 4))][0];
+  }
+
+  if (hard && options.length > 1) {
+    // Replay the most promising options with the enemy's answer and keep the
+    // one that leaves the best position.
+    const ranked = options.map((o, i) => [o, i]).sort((p, q) => q[0].score - p[0].score || p[1] - q[1]).slice(0, LOOKAHEAD);
+    let top = -Infinity;
+    for (const [o] of ranked) {
+      let s = state;
+      if (o.tile !== here) s = applyAction(s, { type: 'move', unitId: unit.id, x: o.tile % SIZE, y: Math.floor(o.tile / SIZE) });
+      s = applyAction(s, o.action);
+      const value = evaluate(afterEnemyTurn(s), player) + o.progress * 1.2;
+      if (value > top) {
+        top = value;
+        best = o;
+      }
+    }
+  }
+
   if (best.tile !== here) {
     return { type: 'move', unitId: unit.id, x: best.tile % SIZE, y: Math.floor(best.tile / SIZE) };
   }
   return best.action;
 }
 
-function planRecruit(state) {
+function wantedUnit(state, level, rnd) {
   const player = state.current;
   const mine = state.units.filter((u) => u.owner === player);
-  if (mine.length >= UNIT_CAP) return null;
-  const count = (type) => mine.filter((u) => u.type === type).length;
+  const theirs = state.units.filter((u) => u.owner !== player);
+  const count = (list, type) => list.filter((u) => u.type === type).length;
 
-  let want = 'tank';
-  if (count('infantry') < 3) want = 'infantry';
-  else if (count('artillery') < 1 && count('tank') >= 1) want = 'artillery';
+  if (level === 'easy') {
+    if (rnd() < 0.3) return null; // sometimes forgets to recruit
+    if (count(mine, 'infantry') < 4) return 'infantry';
+    return rnd() < 0.5 ? 'scout' : 'tank';
+  }
+  if (level === 'hard') {
+    const toTake = state.buildings.filter((b) => b.owner !== player).length;
+    const wantInfantry = toTake > 2 ? 3 : 2;
+    if (count(mine, 'infantry') < wantInfantry) return 'infantry';
+    if (count(mine, 'tank') < 1) return 'tank';
+    const guns = count(theirs, 'tank') >= 2 ? 2 : 1;
+    if (count(mine, 'artillery') < guns) return 'artillery';
+    return 'tank';
+  }
+  if (count(mine, 'infantry') < 3) return 'infantry';
+  if (count(mine, 'artillery') < 1 && count(mine, 'tank') >= 1) return 'artillery';
+  return 'tank';
+}
+
+function planRecruit(state, level, rnd) {
+  const player = state.current;
+  if (state.units.filter((u) => u.owner === player).length >= UNIT_CAP) return null;
+  const want = wantedUnit(state, level, rnd);
+  if (want === null) return null;
 
   const enemyHq = HQ_POS[1 - player];
   const spots = state.buildings

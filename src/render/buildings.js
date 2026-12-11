@@ -1,0 +1,112 @@
+// Cities and HQs: a cached block sprite per owner, plus a live flag and capture bar.
+
+import { CAPTURE_POINTS } from '../data.js';
+import { INK, ownerColor, ownerDark, shade, poly, line } from './palette.js';
+import { sprite, blit } from './sprite.js';
+
+const DIM = 'rgba(14,18,28,0.5)';
+
+function isoBox(g, cx, cy, w, h, colL, colR, colTop) {
+  poly(g, [[cx - w, cy], [cx, cy + w / 2], [cx, cy + w / 2 - h], [cx - w, cy - h]], colL);
+  poly(g, [[cx, cy + w / 2], [cx + w, cy], [cx + w, cy - h], [cx, cy + w / 2 - h]], colR);
+  poly(g, [[cx, cy - h - w / 2], [cx + w, cy - h], [cx, cy - h + w / 2], [cx - w, cy - h]], colTop);
+}
+
+/** Parallelogram on the left (side = -1) or right (side = 1) wall of a box. */
+function wallRect(g, cx, cy, w, side, u, v, du, dv, fill) {
+  const p = (uu, vv) => (side < 0
+    ? [cx - w + uu * w, cy + (uu * w) / 2 - vv]
+    : [cx + uu * w, cy + w / 2 - (uu * w) / 2 - vv]);
+  poly(g, [p(u, v), p(u + du, v), p(u + du, v + dv), p(u, v + dv)], fill, INK, 0.7);
+}
+
+function cityArt(g, owner) {
+  const roof = ownerColor(owner);
+  // ground shadow
+  g.fillStyle = 'rgba(0,0,0,0.22)';
+  g.beginPath();
+  g.ellipse(4, 3, 17, 7, 0, 0, Math.PI * 2);
+  g.fill();
+  isoBox(g, 0, -1, 13, 17, '#f3ead6', '#c9bc9f', roof);
+  poly(g, [[0, -22.5], [8, -18], [0, -13.5], [-8, -18]], shade(roof, 0.25), null);
+  for (const v of [3.5, 10]) {
+    for (const u of [0.14, 0.58]) {
+      wallRect(g, 0, -1, 13, -1, u, v, 0.26, 4, v > 5 && u < 0.3 ? '#ffe89a' : '#54657f');
+      wallRect(g, 0, -1, 13, 1, u, v, 0.26, 4, u > 0.5 && v < 5 ? '#ffe89a' : '#465672');
+    }
+  }
+  isoBox(g, 3, -19, 5, 6, '#e7dcc4', '#b9ab8c', ownerDark(owner));
+}
+
+function hqArt(g, owner) {
+  const main = ownerColor(owner);
+  const dark = ownerDark(owner);
+  g.fillStyle = 'rgba(0,0,0,0.25)';
+  g.beginPath();
+  g.ellipse(5, 3, 20, 8, 0, 0, Math.PI * 2);
+  g.fill();
+  isoBox(g, 0, -1, 16, 13, '#e6e9f0', '#aeb5c4', shade(main, 0.1));
+  wallRect(g, 0, -1, 16, -1, 0.38, 0, 0.26, 8, '#3a4252'); // gate
+  for (const u of [0.12, 0.44, 0.72]) wallRect(g, 0, -1, 16, 1, u, 5, 0.16, 4, '#465672');
+  wallRect(g, 0, -1, 16, -1, 0.08, 5, 0.18, 4, '#54657f');
+  wallRect(g, 0, -1, 16, -1, 0.76, 5, 0.18, 4, '#54657f');
+  // tower
+  isoBox(g, 0, -14, 9, 17, main, dark, '#e6e9f0');
+  for (const v of [4, 10.5]) {
+    wallRect(g, 0, -14, 9, -1, 0.3, v, 0.4, 4, '#ffe89a');
+    wallRect(g, 0, -14, 9, 1, 0.3, v, 0.4, 4, '#f2d77c');
+  }
+  isoBox(g, 0, -31, 4, 3, '#cfd4de', '#9aa2b3', '#f4f6fa');
+}
+
+function buildingSprite(type, owner, dim) {
+  const key = `b:${type}:${owner}:${dim ? 1 : 0}`;
+  return sprite(key, 56, 64, 28, 50, (g) => (type === 'hq' ? hqArt(g, owner) : cityArt(g, owner)), dim ? DIM : null);
+}
+
+function drawFlag(ctx, px, py, poleH, w, h, color, dark, time, drop) {
+  line(ctx, px, py, px, py - poleH, INK, 1.6);
+  const fy = py - poleH + drop * (poleH - h - 2);
+  const a = Math.sin(time / 230 + px) * 1.4;
+  const b = Math.sin(time / 230 + px + 1.7) * 1.4;
+  ctx.beginPath();
+  ctx.moveTo(px, fy);
+  ctx.quadraticCurveTo(px + w / 2, fy + a - 1.5, px + w, fy + b);
+  ctx.lineTo(px + w, fy + h + b);
+  ctx.quadraticCurveTo(px + w / 2, fy + h + a - 1.5, px, fy + h);
+  ctx.closePath();
+  ctx.fillStyle = color;
+  ctx.fill();
+  ctx.strokeStyle = dark;
+  ctx.lineWidth = 1;
+  ctx.stroke();
+}
+
+/** `cx, cy` is the tile centre. `flash` 0..1 whitens the flag after a takeover. */
+export function drawBuilding(ctx, b, cx, cy, time, alpha = 1, dim = false) {
+  const by = cy - 4; // sits toward the back of the tile so a unit fits in front
+  blit(ctx, buildingSprite(b.type, b.owner, dim), cx, by, alpha);
+  const prev = ctx.globalAlpha;
+  ctx.globalAlpha = prev * alpha;
+  const drop = 1 - b.capture / CAPTURE_POINTS;
+  if (b.type === 'hq') drawFlag(ctx, cx, by - 34, 15, 11, 7, ownerColor(b.owner), INK, time, drop);
+  else drawFlag(ctx, cx - 7, by - 22, 11, 7, 4.5, ownerColor(b.owner), INK, time, drop);
+  ctx.globalAlpha = prev;
+  if (b.capture < CAPTURE_POINTS) {
+    const bw = 30;
+    ctx.fillStyle = 'rgba(10,14,22,0.85)';
+    ctx.beginPath();
+    ctx.roundRect(cx - bw / 2 - 1.5, cy + 9, bw + 3, 7, 3);
+    ctx.fill();
+    ctx.fillStyle = '#ffd34d';
+    ctx.beginPath();
+    ctx.roundRect(cx - bw / 2, cy + 10.5, Math.max(2, (bw * b.capture) / CAPTURE_POINTS), 4, 2);
+    ctx.fill();
+  }
+}
+
+/** Static art only, for icons. */
+export function buildingArt(g, type, owner) {
+  if (type === 'hq') hqArt(g, owner);
+  else cityArt(g, owner);
+}

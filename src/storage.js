@@ -41,3 +41,24 @@ export function clearGame() {
     // nothing to clear
   }
 }
+
+// Small device preferences (sound, guide seen). Same guarding as saves.
+const PREF = 'iso-tactics.pref.';
+
+export function getPref(key, fallback) {
+  try {
+    const raw = localStorage.getItem(PREF + key);
+    return raw === null || raw === undefined ? fallback : JSON.parse(raw);
+  } catch {
+    return fallback;
+  }
+}
+
+export function setPref(key, value) {
+  try {
+    localStorage.setItem(PREF + key, JSON.stringify(value));
+    return true;
+  } catch {
+    return false;
+  }
+}

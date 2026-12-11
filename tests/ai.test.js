@@ -67,3 +67,76 @@ test('AI-vs-AI games end on several other seeds too', () => {
     assert.notEqual(s.winner, null, `seed ${seed}: no winner after 150 days`);
   }
 });
+
+// ---------- difficulty levels ----------
+
+import { mulberry32 } from '../src/rng.js';
+import { DIFFICULTIES } from '../src/ai.js';
+
+function playMatch({ seed, levels, dayCap = 120, check = false }) {
+  const rnd = mulberry32(seed * 7919 + 13);
+  let s = createGame({ seed, mode: 'ai' });
+  while (s.winner === null && s.day <= dayCap) {
+    const player = s.current;
+    s = { ...s, options: { ...s.options, difficulty: levels[player] } };
+    let actions = 0;
+    while (s.winner === null && s.current === player) {
+      const action = aiNextAction(s, rnd);
+      if (check) {
+        const legal = new Set(legalActions(s).map(actionKey));
+        assert.ok(legal.has(actionKey(action)), `illegal ${levels[player]} action ${JSON.stringify(action)} on day ${s.day}`);
+      }
+      s = applyAction(s, action);
+      actions++;
+      assert.ok(actions <= MAX_ACTIONS_PER_TURN, `${levels[player]} AI did not finish its turn`);
+    }
+  }
+  return s;
+}
+
+test('there are three difficulty levels', () => {
+  assert.deepEqual(DIFFICULTIES, ['easy', 'normal', 'hard']);
+});
+
+test('every level only makes legal moves and always finishes its turn', () => {
+  for (const level of DIFFICULTIES) {
+    for (const seed of [3, 8]) playMatch({ seed, levels: [level, level], dayCap: 30, check: true });
+  }
+});
+
+test('createGame stores the difficulty, and a save without one plays as normal', () => {
+  assert.equal(createGame({ seed: 4, difficulty: 'hard' }).options.difficulty, 'hard');
+  assert.equal(createGame({ seed: 4 }).options.difficulty, 'normal');
+  const s = createGame({ seed: 4 });
+  const old = { ...s, options: { mode: 'ai', fog: false } };
+  assert.deepEqual(aiNextAction(old), aiNextAction({ ...s, options: { ...s.options, difficulty: 'normal' } }));
+  assert.deepEqual(aiNextAction({ ...s, options: { ...s.options, difficulty: 'nonsense' } }), aiNextAction(old));
+});
+
+test('hard beats easy in most matches, from either side', () => {
+  let hardWins = 0;
+  let games = 0;
+  for (const seed of [11, 12]) {
+    for (const hardSide of [0, 1]) {
+      const levels = hardSide === 0 ? ['hard', 'easy'] : ['easy', 'hard'];
+      const s = playMatch({ seed, levels });
+      games++;
+      if (s.winner === hardSide) hardWins++;
+    }
+  }
+  assert.ok(hardWins >= 3, `hard won ${hardWins} of ${games}`);
+});
+
+test('hard beats normal more often than it loses', () => {
+  let hard = 0;
+  let normal = 0;
+  for (const seed of [21, 22, 23]) {
+    for (const hardSide of [0, 1]) {
+      const levels = hardSide === 0 ? ['hard', 'normal'] : ['normal', 'hard'];
+      const s = playMatch({ seed, levels });
+      if (s.winner === hardSide) hard++;
+      else if (s.winner === 1 - hardSide) normal++;
+    }
+  }
+  assert.ok(hard > normal, `hard ${hard}, normal ${normal}`);
+});
