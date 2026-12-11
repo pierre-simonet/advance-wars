@@ -52,3 +52,8 @@ test('corner: every index is on the map', () => {
     for (const i of attackReach(stateWith({ units: [u] }), u)) assert.ok(Number.isInteger(i) && i >= 0 && i < 144);
   }
 });
+
+test('artillery that has moved cannot hit anything this turn', () => {
+  const u = unit(1, 'artillery', 0, 5, 5, { moved: true });
+  assert.equal(attackReach(stateWith({ units: [u] }), u).size, 0);
+});

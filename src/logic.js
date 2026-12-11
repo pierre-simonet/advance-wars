@@ -156,12 +156,13 @@ function canCounter(attacker, defender) {
 /**
  * Every tile `unit` could hit this turn, as a Set of tile indexes: the attack
  * ring around each tile it may stop on. A unit that has moved, or that cannot
- * fire after moving, only reaches from where it stands. Empty once it has acted.
+ * fire after moving, only reaches from where it stands. Empty once it has acted,
+ * and for a unit that cannot fire after moving once it has moved.
  */
 export function attackReach(state, unit) {
   const reach = new Set();
-  if (unit.done) return reach;
   const { minRange, maxRange, indirect } = UNITS[unit.type];
+  if (unit.done || (indirect && unit.moved)) return reach;
   const from = unit.moved || indirect ? [idx(unit.x, unit.y)] : movementRange(state, unit).stops;
   for (const s of from) {
     const sx = s % SIZE;

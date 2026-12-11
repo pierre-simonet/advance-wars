@@ -1,7 +1,7 @@
 // The game controller: selection, commands, turns. All rules live in logic.js,
 // all drawing in render/, all panels in ui/.
 
-import { SIZE, TERRAIN, UNITS, UNIT_TYPES, UNIT_CAP, HQ_POS } from './data.js';
+import { SIZE, TERRAIN, UNITS, UNIT_TYPES, UNIT_CAP, HQ_POS, CAPTURE_POINTS } from './data.js';
 import { screenToGrid, viewToWorld } from './iso.js';
 import {
   createGame, applyAction, movementRange, pathTo, attackTargets, attackReach, previewAttack, canAttack,
@@ -96,6 +96,7 @@ let raf = 0;
 
 function frame(now) {
   raf = 0;
+  schedule(); // first, so one bad frame cannot stop the loop
   runner.tick(now);
   render(ctx, {
     state,
@@ -115,7 +116,6 @@ function frame(now) {
     ...view,
   });
   if (menuOpen()) repositionMenus(menuAnchor());
-  schedule();
 }
 
 function schedule() {
@@ -140,6 +140,8 @@ function tileInfo(i, unit) {
   const type = state.tiles[i];
   const t = TERRAIN[type];
   const b = buildingAt(state, x, y);
+  const vis = visibleNow();
+  const hidden = vis !== null && !vis.has(i);
   let u = null;
   if (unit) {
     const s = UNITS[unit.type];
@@ -154,7 +156,7 @@ function tileInfo(i, unit) {
   }
   return {
     terrain: { type, name: t.name, defense: t.defense },
-    building: b ? { owner: b.owner, capture: b.capture } : null,
+    building: b ? { owner: b.owner, capture: hidden ? CAPTURE_POINTS : b.capture } : null,
     unit: u,
   };
 }
@@ -268,8 +270,10 @@ function inspectUnit(unit) {
   ui.inspectId = unit.id;
   ui.cursor = null;
   const fresh = { ...unit, moved: false, done: false };
-  ui.moveZone = new Set(movementRange(state, fresh).stops);
-  ui.reachZone = attackReach(state, fresh);
+  // Work from what the viewer can see, so the zones do not give hidden units away.
+  const known = { ...state, units: state.units.filter(canSeeUnit) };
+  ui.moveZone = new Set(movementRange(known, fresh).stops);
+  ui.reachZone = attackReach(known, fresh);
   ui.marks = marksIn(unit, ui.reachZone);
 }
 
@@ -377,14 +381,24 @@ async function perform(action, path = null) {
   hideShop();
   refresh();
   const mine = epoch;
-  const steps = actionSteps(before, action, path, visibleFor(before), viewer());
+  let steps = [];
   const isPre = (s) => s.kind === 'move' || s.kind === 'strike';
-  await runner.play(steps.filter(isPre), { showPath: action.type === 'move' && !ui.aiTurn });
+  // Animations are a nicety: if one fails, the action still applies.
+  try {
+    steps = actionSteps(before, action, path, visibleFor(before), viewer());
+    await runner.play(steps.filter(isPre), { showPath: action.type === 'move' && !ui.aiTurn });
+  } catch (err) {
+    console.error(err);
+  }
   if (mine !== epoch) return false;
   state = next;
   runner.reset();
   persist();
-  await runner.play(steps.filter((s) => !isPre(s)));
+  try {
+    await runner.play(steps.filter((s) => !isPre(s)));
+  } catch (err) {
+    console.error(err);
+  }
   if (mine !== epoch) return false;
   ui.busy = false;
   return true;
@@ -560,7 +574,16 @@ async function runAi() {
   refresh();
   await runner.wait(450);
   while (mine === epoch && state.winner === null && state.current === 1) {
-    const action = aiNextAction(state);
+    let action;
+    try {
+      action = aiNextAction(state);
+    } catch (err) {
+      console.error(err);
+      action = { type: 'endTurn' };
+    }
+    // Let a frame through while fast-forwarding, so a long turn never freezes the page.
+    if (runner.skipping) await new Promise((resolve) => setTimeout(resolve, 0));
+    if (mine !== epoch) return;
     const vis = visibleNow();
     const seen = (x, y) => vis === null || vis.has(idx(x, y));
     let path = null;
@@ -629,10 +652,7 @@ function setDifficulty(level) {
 }
 
 function resetView() {
-  runner.skip();
-  runner.resume();
-  runner.reset();
-  view.effects = [];
+  runner.cancel();
   view.facing.clear();
   clearSelection();
   ui.cursor = null;
@@ -706,24 +726,28 @@ $('btn-pass').addEventListener('click', () => {
 
 // ---------- boot ----------
 
+schedule();
 initHelp();
 titleArt();
 $('btn-sound').classList.toggle('off', sound.muted);
 randomSeed();
 state = loadGame();
 camera.resize();
-if (state) {
+try {
+  if (!state) throw new Error('no save');
   setMode(state.options.mode);
   setDifficulty(state.options.difficulty ?? 'normal');
   $('fog').checked = !!state.options.fog;
   $('seed').value = String(state.seed);
   $('overlay-start').hidden = true;
   beginTurn();
-} else {
+} catch {
+  // No save, or one this version cannot open: start fresh.
+  state = null;
+  resetView();
   setMode('ai');
   showStart();
 }
-schedule();
 
 // Handy for debugging from the console.
 window.__game = {

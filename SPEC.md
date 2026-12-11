@@ -103,7 +103,7 @@ selected (not with fog of war on).
 
 Three levels, chosen on the start screen when playing vs AI and stored in the
 match (`options.difficulty`; a save without it plays as Normal). No level gets
-extra money or vision. All levels ignore fog of war.
+extra money. All levels ignore fog of war: they see the whole map.
 
 - **Normal** is a heuristic. For each unit it scores every tile it can reach
   together with the best action there: capturing (infantry), attacking when the

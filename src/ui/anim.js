@@ -12,6 +12,7 @@ const MOVE_MS = 80;
 export function createRunner({ view, sound, reducedMotion, getState, onBanner }) {
   const tweens = new Set();
   const r = { skipping: false };
+  let gen = 0; // bumped by cancel(); a play() from an older generation stops quietly
   let shakeUntil = 0;
   let shakePower = 0;
 
@@ -66,6 +67,16 @@ export function createRunner({ view, sound, reducedMotion, getState, onBanner })
     r.skipping = false;
   };
 
+  /** Drops everything in flight. Steps still awaiting will not touch the view again. */
+  r.cancel = () => {
+    gen++;
+    r.skipping = true;
+    for (const tw of [...tweens]) tw.finish();
+    r.skipping = false;
+    view.effects = [];
+    r.reset();
+  };
+
   r.reset = () => {
     view.overrides.clear();
     view.hiddenIds.clear();
@@ -82,7 +93,7 @@ export function createRunner({ view, sound, reducedMotion, getState, onBanner })
     if (d !== 0) view.facing.set(id, d > 0 ? 1 : -1);
   };
 
-  async function move(step, showPath) {
+  async function move(step, showPath, g) {
     if (!step.seen || step.path.length < 2) return;
     const pts = step.path.map((i) => ({ x: i % SIZE, y: Math.floor(i / SIZE) }));
     if (showPath) view.pathPreview = step.path;
@@ -101,12 +112,13 @@ export function createRunner({ view, sound, reducedMotion, getState, onBanner })
         hop: reducedMotion ? 0 : Math.sin(k * Math.PI) * 4,
       });
     });
+    if (g !== gen) return;
     const last = pts[n];
     fx({ kind: 'dust', x: last.x, y: last.y, dur: 300 });
     view.pathPreview = null;
   }
 
-  async function strike(step) {
+  async function strike(step, g) {
     if (!step.seen && !step.attackerSeen) return;
     const { from, to } = step;
     if (step.attackerSeen) {
@@ -129,6 +141,7 @@ export function createRunner({ view, sound, reducedMotion, getState, onBanner })
     } else {
       await wait(120);
     }
+    if (g !== gen) return;
     if (step.seen) {
       sound.play(step.kills ? 'boom' : 'hit');
       fx({ kind: 'burst', x: to.x, y: to.y, dur: 280 });
@@ -143,7 +156,7 @@ export function createRunner({ view, sound, reducedMotion, getState, onBanner })
           const k = reducedMotion ? 0 : Math.sin(t * Math.PI * 3) * (1 - t) * 3;
           view.overrides.set(step.targetId, { dx: k, dy: 0 });
         });
-        view.overrides.delete(step.targetId);
+        if (g === gen) view.overrides.delete(step.targetId);
       }
     }
   }
@@ -170,10 +183,11 @@ export function createRunner({ view, sound, reducedMotion, getState, onBanner })
 
   /** opts.showPath draws the path arrow during a move. */
   r.play = async (steps, opts = {}) => {
+    const g = gen;
     for (const step of steps) {
-      if (r.skipping) break;
-      if (step.kind === 'move') await move(step, !!opts.showPath);
-      else if (step.kind === 'strike') await strike(step);
+      if (r.skipping || g !== gen) break;
+      if (step.kind === 'move') await move(step, !!opts.showPath, g);
+      else if (step.kind === 'strike') await strike(step, g);
       else if (step.kind === 'capture') await capture(step);
       else if (step.kind === 'spawn') await spawn(step);
       else if (step.kind === 'banner') {

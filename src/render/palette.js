@@ -11,6 +11,12 @@ export const INK = '#1a2030';
 export const ownerColor = (owner) => (owner === null || owner === undefined ? NEUTRAL : FACTION[owner]);
 export const ownerDark = (owner) => (owner === null || owner === undefined ? NEUTRAL_DARK : FACTION_DARK[owner]);
 
+if (typeof CanvasRenderingContext2D !== 'undefined' && !CanvasRenderingContext2D.prototype.roundRect) {
+  CanvasRenderingContext2D.prototype.roundRect = function roundRect(x, y, w, h) {
+    this.rect(x, y, w, h);
+  };
+}
+
 /** Lighten (amount > 0) or darken (amount < 0) a #rrggbb colour. amount in -1..1. */
 export function shade(hex, amount) {
   const n = parseInt(hex.slice(1), 16);

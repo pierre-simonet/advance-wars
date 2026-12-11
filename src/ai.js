@@ -5,8 +5,8 @@
 //   easy    often settles for a merely good option, takes bad fights, buys cheap
 //   normal  the baseline: best-scored option, deterministic
 //   hard    looks one enemy turn ahead before committing each unit, finishes
-//           wounded units, guards its HQ and buys to counter. No extra money
-//           or vision.
+//           wounded units, guards its HQ and buys to counter.
+// No level gets extra money. Every level reads the whole state, fog included.
 
 import { SIZE, TERRAIN, UNITS, UNIT_CAP, HQ_POS, CAPTURE_POINTS } from './data.js';
 import {

@@ -88,11 +88,12 @@ export function drawBuilding(ctx, b, cx, cy, time, alpha = 1, dim = false) {
   blit(ctx, buildingSprite(b.type, b.owner, dim), cx, by, alpha);
   const prev = ctx.globalAlpha;
   ctx.globalAlpha = prev * alpha;
-  const drop = 1 - b.capture / CAPTURE_POINTS;
+  const capture = dim ? CAPTURE_POINTS : b.capture; // no live progress on a tile the viewer cannot see
+  const drop = 1 - capture / CAPTURE_POINTS;
   if (b.type === 'hq') drawFlag(ctx, cx, by - 34, 15, 11, 7, ownerColor(b.owner), INK, time, drop);
   else drawFlag(ctx, cx - 7, by - 22, 11, 7, 4.5, ownerColor(b.owner), INK, time, drop);
   ctx.globalAlpha = prev;
-  if (b.capture < CAPTURE_POINTS) {
+  if (capture < CAPTURE_POINTS) {
     const bw = 30;
     ctx.fillStyle = 'rgba(10,14,22,0.85)';
     ctx.beginPath();
@@ -100,7 +101,7 @@ export function drawBuilding(ctx, b, cx, cy, time, alpha = 1, dim = false) {
     ctx.fill();
     ctx.fillStyle = '#ffd34d';
     ctx.beginPath();
-    ctx.roundRect(cx - bw / 2, cy + 10.5, Math.max(2, (bw * b.capture) / CAPTURE_POINTS), 4, 2);
+    ctx.roundRect(cx - bw / 2, cy + 10.5, Math.max(2, (bw * capture) / CAPTURE_POINTS), 4, 2);
     ctx.fill();
   }
 }
