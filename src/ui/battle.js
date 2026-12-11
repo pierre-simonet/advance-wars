@@ -53,7 +53,7 @@ function hpBar(g, x, hp, name, defense) {
  * animation runner, so skipping and hidden tabs behave like every other step.
  * b: { attacker, target (units before the attack), damage, counter, terrainA, terrainT }
  */
-export async function playBattle({ tween, sound, reducedMotion }, b) {
+export async function playBattle({ tween, sound, reducedMotion, quiet = () => false }, b) {
   const box = $('battle');
   const canvas = $('battle-canvas');
   const ratio = Math.min(3, window.devicePixelRatio || 1);
@@ -125,6 +125,7 @@ export async function playBattle({ tween, sound, reducedMotion }, b) {
     hpBar(g, 8, hpA, UNITS[b.attacker.type].name, TERRAIN[b.terrainA]?.defense ?? 0);
     hpBar(g, W / 2 + 8, hpT, UNITS[b.target.type].name, TERRAIN[b.terrainT]?.defense ?? 0);
 
+    if (quiet()) return; // skipped or cancelled: finish silently
     if (!firedA && ms >= 250) {
       firedA = true;
       sound.play(UNITS[b.attacker.type].indirect ? 'cannon' : 'shot');

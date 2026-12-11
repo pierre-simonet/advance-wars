@@ -127,7 +127,7 @@ export function createRunner({ view, sound, reducedMotion, getState, onBanner, i
     const attacker = st.units.find((u) => u.id === first.attackerId);
     const target = st.units.find((u) => u.id === first.targetId);
     if (!attacker || !target || g !== gen) return;
-    await playBattle({ tween, sound, reducedMotion }, {
+    await playBattle({ tween, sound, reducedMotion, quiet: () => r.skipping || g !== gen }, {
       attacker,
       target,
       damage: first.damage,
@@ -141,6 +141,7 @@ export function createRunner({ view, sound, reducedMotion, getState, onBanner, i
   async function strike(step, g, quick = false) {
     if (!step.seen && !step.attackerSeen) return;
     const { from, to } = step;
+    if (g !== gen) return;
     if (quick) {
       face(step.attackerId, from.x, from.y, to.x, to.y);
     } else if (step.attackerSeen) {

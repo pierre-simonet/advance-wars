@@ -226,7 +226,18 @@ export function render(ctx, view) {
     const { u, o } = it;
     const { x: cx, y: cy } = gridToScreen(it.x, it.y);
     const b = buildings.get(u.y * SIZE + u.x);
-    const shift = b && !o ? UNIT_SHIFT : { x: 0, y: 0 };
+    // How much of the on-building offset applies: all of it when standing on a
+    // building, fading across the tile edge while moving onto or off one.
+    let w = b ? 1 : 0;
+    if (o && o.x !== undefined) {
+      const fx = Math.floor(it.x);
+      const fy = Math.floor(it.y);
+      const f = Math.max(it.x - fx, it.y - fy);
+      const from = buildings.has(fy * SIZE + fx) ? 1 : 0;
+      const to = buildings.has(Math.ceil(it.y) * SIZE + Math.ceil(it.x)) ? 1 : 0;
+      w = from + (to - from) * f;
+    }
+    const shift = { x: UNIT_SHIFT.x * w, y: UNIT_SHIFT.y * w };
     if (it.ghost) {
       const onBuilding = buildings.has(Math.round(it.y) * SIZE + Math.round(it.x));
       drawUnit(ctx, u, cx + (onBuilding ? UNIT_SHIFT.x : 0), cy + (onBuilding ? UNIT_SHIFT.y : 0), { facing: view.facing.get(u.id) ?? (u.owner === 0 ? 1 : -1), time, alpha: 0.55, bob: false, shadow: false });

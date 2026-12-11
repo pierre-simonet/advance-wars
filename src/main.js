@@ -1017,9 +1017,7 @@ try {
 window.__game = {
   get state() { return state; },
   set state(next) {
-    epoch++;
-    resetView();
-    state = useBoard(next);
+    openMatch(next);
     beginTurn();
   },
   get cam() { return camera.cam; },
