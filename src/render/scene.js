@@ -5,7 +5,7 @@
 //         targets: Map<idx,{damage}>, marks: Set<idx>, cursor: idx|null,
 //         pathPreview: idx[]|null, facing: Map<id,1|-1>,
 //         overrides: Map<id,{x,y,hop,dx,dy,alpha}>, hiddenIds: Set<id>,
-//         effects: [], shake: {x,y} }
+//         effects: [], shake: {x,y}, still: bool (no ambient motion) }
 
 import { SIZE, UNITS, CAPTURE_POINTS } from '../data.js';
 import { TILE_W, TILE_H, gridToScreen } from '../iso.js';
@@ -116,7 +116,9 @@ function crosshair(ctx, cx, cy, time) {
 }
 
 export function render(ctx, view) {
-  const { state, cam, dpr, width, height, visible, time } = view;
+  const { state, cam, dpr, width, height, visible } = view;
+  const now = view.time;
+  const time = view.still ? 0 : now; // ambient motion only; effects always use the real clock
   ctx.setTransform(1, 0, 0, 1, 0, 0);
   drawBackdrop(ctx, width * dpr, height * dpr);
   if (!state) return;
@@ -263,5 +265,5 @@ export function render(ctx, view) {
     if (t) label(ctx, `-${t.damage}`, cx, cy - 36, '#ffffff', '#b01e1e');
   }
 
-  for (const e of view.effects) drawEffect(ctx, e, time);
+  for (const e of view.effects) drawEffect(ctx, e, now);
 }

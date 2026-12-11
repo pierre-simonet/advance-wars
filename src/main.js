@@ -30,6 +30,9 @@ const stage = $('stage');
 const ctx = canvas.getContext('2d');
 const reducedMotion = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
 
+let animations = !!getPref('animations', true); // the top-bar switch
+const animOff = () => !animations;
+
 let state = null;
 let epoch = 0; // bumped when a new match starts, to cancel pending async work
 
@@ -76,8 +79,9 @@ const camera = createCamera(canvas, stage, {
   onChange: () => {},
   hasMatch: () => state !== null,
   home: () => (state ? hqOf(state, viewer()) : null),
+  instant: animOff,
 });
-const runner = createRunner({ view, sound, reducedMotion, getState: () => state, onBanner: showBanner });
+const runner = createRunner({ view, sound, reducedMotion, getState: () => state, onBanner: showBanner, instant: animOff });
 
 // ---------- helpers ----------
 
@@ -127,6 +131,7 @@ function frame(now) {
     targets: ui.busy ? NO_TARGETS : ui.targets,
     marks: ui.busy ? NO_MARKS : ui.marks,
     cursor: ui.cursor,
+    still: !animations,
     ...view,
     ghost: ui.busy ? null : ui.ghost,
     pathPreview: view.pathPreview ?? (ui.busy ? null : ui.pathPreview),
@@ -215,7 +220,7 @@ function refresh() {
 }
 
 function showBanner({ player, day }) {
-  if (runner.skipping) return;
+  if (runner.skipping || !animations) return;
   const b = $('banner');
   b.hidden = true;
   b.className = `p${player}`;
@@ -474,7 +479,7 @@ async function perform(action, path = null) {
   return true;
 }
 
-const battleScenes = () => !reducedMotion && !!getPref('battle', true);
+const battleScenes = () => animations && !reducedMotion && !!getPref('battle', true);
 
 /** Floating "+100" on each building that just paid, and "+2" on each unit just repaired. */
 function turnStartPopups(before, next) {
@@ -703,7 +708,7 @@ async function runAi() {
       action = { type: 'endTurn' };
     }
     // Let a frame through while fast-forwarding, so a long turn never freezes the page.
-    if (runner.skipping) await new Promise((resolve) => setTimeout(resolve, 0));
+    if (runner.skipping || !animations) await new Promise((resolve) => setTimeout(resolve, 0));
     if (mine !== epoch) return;
     const vis = visibleNow();
     const seen = (x, y) => vis === null || vis.has(idx(x, y));
@@ -954,6 +959,16 @@ $('btn-sound').addEventListener('click', () => {
   $('btn-sound').classList.toggle('off', sound.muted);
   sound.play('select');
 });
+$('btn-anim').addEventListener('click', () => {
+  animations = !animations;
+  setPref('animations', animations);
+  $('btn-anim').classList.toggle('off', !animations);
+  if (!animations) {
+    $('banner').hidden = true;
+    view.effects = view.effects.filter((e) => e.kind === 'text');
+  }
+  sound.play('select');
+});
 $('btn-continue').addEventListener('click', () => { $('overlay-start').hidden = true; });
 $('btn-new').addEventListener('click', newMatch);
 $('btn-again').addEventListener('click', showStart);
@@ -976,6 +991,7 @@ initHelp();
 titleArt();
 $('opt-battle').checked = !!getPref('battle', true);
 $('btn-sound').classList.toggle('off', sound.muted);
+$('btn-anim').classList.toggle('off', !animations);
 randomSeed();
 state = loadGame();
 camera.resize();

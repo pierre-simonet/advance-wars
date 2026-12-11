@@ -10,7 +10,8 @@ import { playBattle } from './battle.js';
 const MOVE_MS = 80;
 
 /** view: { overrides: Map, hiddenIds: Set, effects: [], facing: Map, shake:{x,y}, pathPreview } */
-export function createRunner({ view, sound, reducedMotion, getState, onBanner }) {
+/** `instant()` true means animations are switched off: steps apply at once, only damage and capture text shows. */
+export function createRunner({ view, sound, reducedMotion, getState, onBanner, instant = () => false }) {
   const tweens = new Set();
   const r = { skipping: false };
   let gen = 0; // bumped by cancel(); a play() from an older generation stops quietly
@@ -18,7 +19,7 @@ export function createRunner({ view, sound, reducedMotion, getState, onBanner })
   let shakePower = 0;
 
   const tween = (dur, fn) => new Promise((resolve) => {
-    if (r.skipping || dur <= 0) {
+    if (r.skipping || instant() || dur <= 0) {
       fn(1);
       resolve();
       return;
@@ -38,7 +39,8 @@ export function createRunner({ view, sound, reducedMotion, getState, onBanner })
 
   const wait = (ms) => tween(ms, () => {});
   const fx = (e) => {
-    if (!r.skipping) view.effects.push({ t0: performance.now(), ...e });
+    if (r.skipping || (instant() && e.kind !== 'text')) return;
+    view.effects.push({ t0: performance.now(), ...e });
   };
 
   r.tick = (now) => {
@@ -48,7 +50,7 @@ export function createRunner({ view, sound, reducedMotion, getState, onBanner })
       else tw.fn(Math.max(0, t));
     }
     view.effects = view.effects.filter((e) => now - e.t0 < e.dur);
-    if (now < shakeUntil && !reducedMotion) {
+    if (now < shakeUntil && !reducedMotion && !instant()) {
       const k = (shakeUntil - now) / 220;
       view.shake = { x: Math.sin(now / 13) * shakePower * k, y: Math.cos(now / 17) * shakePower * k * 0.7 };
     } else {

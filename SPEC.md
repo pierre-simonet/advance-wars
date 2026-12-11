@@ -178,6 +178,10 @@ load. If storage is unavailable the game still runs, without saves.
   to, and "vulnerable to" every type that deals 7 or more to it.
 - **Sound.** Synthesised effects; the note button mutes them and the choice is
   remembered.
+- **Animations.** The star button next to it switches animations off: moves,
+  attacks and the enemy turn then apply at once (damage numbers and the turn
+  recap still show), battle close-ups and the turn banner are skipped, and the
+  map stops moving (water, flags, idle units). The choice is remembered.
 - A unit that has acted is drawn greyed out. A damaged unit shows its HP. A
   unit hidden behind a mountain or building is drawn through it.
 

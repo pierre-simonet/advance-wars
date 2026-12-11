@@ -86,7 +86,8 @@ export function createCamera(canvas, stage, hooks) {
       return;
     }
     const before = { x: c.cam.x, y: c.cam.y };
-    centerOn(m.x + dx * 0.2, m.y + dy * 0.2);
+    const step = hooks.instant && hooks.instant() ? 1 : 0.2; // no easing when animations are off
+    centerOn(m.x + dx * step, m.y + dy * step);
     clamp();
     if (Math.abs(c.cam.x - before.x) + Math.abs(c.cam.y - before.y) < 0.05) glide = null; // clamped: as close as it gets
   };

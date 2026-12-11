@@ -412,3 +412,10 @@ input[type="number"] {
 #end-stats th:first-child, #end-stats td:first-child { text-align: left; color: var(--muted); font-weight: 600; }
 #end-stats .c0 { color: #8db4ff; }
 #end-stats .c1 { color: #ff9c90; }
+
+/* Five top-bar buttons must fit next to the turn chip on a narrow phone. */
+@media (max-width: 430px) {
+  header { gap: 4px; }
+  button.icon { width: 40px; }
+  .chip { padding-right: 9px; gap: 5px; }
+}
