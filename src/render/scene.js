@@ -16,6 +16,10 @@ import { drawEffect, label } from './effects.js';
 
 const HW = TILE_W / 2;
 const HH = TILE_H / 2;
+// On a building tile the building sits toward the back and the unit toward
+// the front, so neither hides the other.
+const BUILDING_SHIFT = { x: 6, y: -6 };
+const UNIT_SHIFT = { x: -10, y: 4 };
 const XRAY = 0.5; // a unit hidden behind tall scenery is redrawn over it at this opacity
 
 // Tile edges as [dx, dy, ax, ay, bx, by]: the neighbour across the edge and the edge's ends.
@@ -166,7 +170,7 @@ export function render(ctx, view) {
     for (let i = 0; i < SIZE * SIZE; i++) {
       if (visible.has(i)) continue;
       const { x: cx, y: cy } = gridToScreen(i % SIZE, Math.floor(i / SIZE));
-      diamond(ctx, cx, cy + (state.tiles[i] === 'water' ? 5 : 0), 1.02);
+      diamond(ctx, cx, cy, 1.02);
       ctx.fillStyle = 'rgba(14,18,28,0.55)';
       ctx.fill();
     }
@@ -202,6 +206,7 @@ export function render(ctx, view) {
     unitOn.set(Math.round(y) * SIZE + Math.round(x), item);
     items.push(item);
   }
+  if (view.ghost) items.push({ depth: view.ghost.x + view.ghost.y + 0.6, kind: 'unit', u: view.ghost.u, x: view.ghost.x, y: view.ghost.y, o: null, ghost: true });
   const buildings = new Map(state.buildings.map((b) => [b.y * SIZE + b.x, b]));
   for (let i = 0; i < SIZE * SIZE; i++) {
     const type = state.tiles[i];
@@ -219,7 +224,13 @@ export function render(ctx, view) {
     const { u, o } = it;
     const { x: cx, y: cy } = gridToScreen(it.x, it.y);
     const b = buildings.get(u.y * SIZE + u.x);
-    drawUnit(ctx, u, cx, cy, {
+    const shift = b && !o ? UNIT_SHIFT : { x: 0, y: 0 };
+    if (it.ghost) {
+      const onBuilding = buildings.has(Math.round(it.y) * SIZE + Math.round(it.x));
+      drawUnit(ctx, u, cx + (onBuilding ? UNIT_SHIFT.x : 0), cy + (onBuilding ? UNIT_SHIFT.y : 0), { facing: view.facing.get(u.id) ?? (u.owner === 0 ? 1 : -1), time, alpha: 0.55, bob: false, shadow: false });
+      return [cx, cy];
+    }
+    drawUnit(ctx, u, cx + shift.x, cy + shift.y, {
       facing: view.facing.get(u.id) ?? (u.owner === 0 ? 1 : -1),
       time,
       done: u.done && !o,
@@ -237,12 +248,12 @@ export function render(ctx, view) {
     if (it.kind === 'unit') {
       const [cx, cy] = paintUnit(it, 1);
       const i = it.u.y * SIZE + it.u.x;
-      if (!it.o && (view.marks.has(i) || view.targets.has(i))) marksToDraw.push([i, cx, cy]);
+      if (!it.o && !it.ghost && (view.marks.has(i) || view.targets.has(i))) marksToDraw.push([i, cx, cy]);
       continue;
     }
     const { x: cx, y: cy } = gridToScreen(it.x, it.y);
-    if (it.kind === 'feature') drawFeature(ctx, it.type, it.x, it.y, cx, cy, 1, it.dim);
-    else drawBuilding(ctx, it.b, cx, cy, time, 1, it.dim);
+    if (it.kind === 'feature') drawFeature(ctx, it.type, it.x, it.y, cx, cy, 1, it.dim, state.theme);
+    else drawBuilding(ctx, it.b, cx + BUILDING_SHIFT.x, cy + BUILDING_SHIFT.y, time, 1, it.dim);
     if (it.behind) paintUnit(it.behind, XRAY);
   }
 

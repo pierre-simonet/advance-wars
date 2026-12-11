@@ -15,29 +15,42 @@ const SINK = 5; // how far water sits below land
 const LAYER_SCALE = 3;
 const DIM = 'rgba(14,18,28,0.5)';
 
-const GROUND = {
-  plains: '#8ccb5e',
-  forest: '#74b652',
-  mountain: '#9db574',
-  road: '#8ccb5e',
-  city: '#8ccb5e',
-  hq: '#8ccb5e',
-  water: '#3f96de',
+// One palette per season. A match keeps its theme for its whole length.
+const THEME = {
+  summer: {
+    plains: '#8ccb5e', forest: '#74b652', mountain: '#9db574', water: '#3f96de',
+    capLit: '#6aa646', capDark: '#528538', sand: '#ead9a0',
+    treeLit: '#3f9a4a', treeDark: '#256b3a', treeSnow: false, flowers: true,
+  },
+  autumn: {
+    plains: '#c9bb5c', forest: '#b79c4c', mountain: '#b5a878', water: '#4a8fc9',
+    capLit: '#9c8f3c', capDark: '#7c7230', sand: '#e3cf98',
+    treeLit: '#e58f2f', treeDark: '#b3501e', treeSnow: false, flowers: false,
+  },
+  winter: {
+    plains: '#eef3f8', forest: '#dde7ef', mountain: '#d3dce6', water: '#74b6e2',
+    capLit: '#cdd8e2', capDark: '#a9b8c8', sand: '#f7f4ea',
+    treeLit: '#5aa184', treeDark: '#2c6a59', treeSnow: true, flowers: false,
+  },
 };
+const themeOf = (name) => THEME[name] ?? THEME.summer;
+const groundOf = (th, type) => th[type] ?? th.plains;
 const SOIL_LIT = '#a8713f';
 const SOIL_DARK = '#7d5230';
 const ROAD_FILL = '#e2d3a8';
 const ROAD_EDGE = '#a9966c';
 
-const BOUNDS = {
-  x: -SIZE * HW - 8,
+const boundsFor = (size) => ({
+  x: -size * HW - 8,
   y: -HH - 8,
-  w: SIZE * TILE_W + 16,
-  h: SIZE * TILE_H + SLAB + 30,
-};
+  w: size * TILE_W + 16,
+  h: size * TILE_H + SLAB + 30,
+});
 
-const isWater = (tiles, x, y) => x >= 0 && y >= 0 && x < SIZE && y < SIZE && tiles[y * SIZE + x] === 'water';
-const isLand = (tiles, x, y) => x >= 0 && y >= 0 && x < SIZE && y < SIZE && tiles[y * SIZE + x] !== 'water';
+// A bridge stands over water, so for banks and shores it counts as water.
+const wet = (t) => t === 'water' || t === 'bridge';
+const isWater = (tiles, x, y) => x >= 0 && y >= 0 && x < SIZE && y < SIZE && wet(tiles[y * SIZE + x]);
+const isLand = (tiles, x, y) => x >= 0 && y >= 0 && x < SIZE && y < SIZE && !wet(tiles[y * SIZE + x]);
 
 export function diamond(g, cx, cy, k = 1) {
   g.beginPath();
@@ -75,8 +88,8 @@ function paintRoad(g, cx, cy, mask) {
 }
 
 /** One tile top at level 0 (land) with its details. `a`, `b` seed the variation. */
-function paintLand(g, type, cx, cy, a, b, mask) {
-  const base = shade(GROUND[type], (hash2(a, b) - 0.5) * 0.14);
+function paintLand(g, type, cx, cy, a, b, mask, th = THEME.summer) {
+  const base = shade(groundOf(th, type), (hash2(a, b) - 0.5) * (th.treeSnow ? 0.05 : 0.14));
   diamond(g, cx, cy);
   g.fillStyle = base;
   g.fill();
@@ -113,7 +126,7 @@ function paintLand(g, type, cx, cy, a, b, mask) {
       g.lineTo(px + 2.2, py - 2.2);
       g.stroke();
     }
-    if (type === 'plains' && hash2(a + 3, b + 9) < 0.3) {
+    if (th.flowers && type === 'plains' && hash2(a + 3, b + 9) < 0.3) {
       const px = cx + (hash2(a, b + 4) - 0.5) * 26;
       const py = cy + (hash2(a + 5, b) - 0.5) * 10;
       g.fillStyle = hash2(a, b + 6) < 0.5 ? '#fff6c2' : '#ffd0e0';
@@ -142,13 +155,27 @@ function paintLand(g, type, cx, cy, a, b, mask) {
   }
 }
 
-function paintWater(g, tiles, x, y, cx, cy) {
+/** Wooden deck over a water tile, along the road it carries. */
+function paintBridge(g, cx, cy, mask) {
+  let arms = ROAD_DIRS.filter(([bit]) => mask & bit);
+  if (arms.length === 0) arms = [ROAD_DIRS[0], ROAD_DIRS[1]];
+  if (arms.length === 1) arms = [arms[0], ROAD_DIRS.find(([, dx, dy]) => dx === -arms[0][1] && dy === -arms[0][2])];
+  const ends = arms.map(([, dx, dy]) => [cx + ((dx - dy) * HW) / 2, cy + ((dx + dy) * HH) / 2]);
+  for (const [ex, ey] of ends) line(g, cx, cy, ex, ey, 'rgba(0,0,0,0.25)', 16, 'butt');
+  for (const [ex, ey] of ends) line(g, cx, cy - 1, ex, ey - 1, '#5f4127', 14.5, 'butt');
+  for (const [ex, ey] of ends) line(g, cx, cy - 1, ex, ey - 1, '#b98852', 11, 'butt');
+  g.setLineDash([1, 3.2]);
+  for (const [ex, ey] of ends) line(g, cx, cy - 1, ex, ey - 1, '#8a6238', 11, 'butt');
+  g.setLineDash([]);
+}
+
+function paintWater(g, tiles, x, y, cx, cy, th = THEME.summer) {
   // banks of the land behind
   if (isLand(tiles, x - 1, y)) poly(g, [[cx - HW, cy], [cx, cy - HH], [cx, cy - HH + SINK + 1], [cx - HW, cy + SINK + 1]], SOIL_DARK, null);
   if (isLand(tiles, x, y - 1)) poly(g, [[cx, cy - HH], [cx + HW, cy], [cx + HW, cy + SINK + 1], [cx, cy - HH + SINK + 1]], SOIL_LIT, null);
   const wy = cy + SINK;
   diamond(g, cx, wy);
-  g.fillStyle = shade(GROUND.water, (hash2(x, y) - 0.5) * 0.08);
+  g.fillStyle = shade(th.water, (hash2(x, y) - 0.5) * 0.08);
   g.fill();
   // deeper centre
   diamond(g, cx, wy, 0.55);
@@ -182,14 +209,14 @@ function paintWater(g, tiles, x, y, cx, cy) {
 }
 
 /** Earth under the two front edges of the board. */
-function paintSlabSides(g, tiles, x, y, cx, cy) {
-  const water = tiles[y * SIZE + x] === 'water';
+function paintSlabSides(g, tiles, x, y, cx, cy, th) {
+  const water = wet(tiles[y * SIZE + x]);
   const top = water ? SINK : 0;
   const face = (ax, ay, bx, by, lit) => {
     const soil = lit ? SOIL_LIT : SOIL_DARK;
     poly(g, [[ax, ay + top], [bx, by + top], [bx, by + SLAB], [ax, ay + SLAB]], soil, null);
     const capH = water ? 9 : 4;
-    const cap = water ? (lit ? '#3b86c9' : '#2d6aa6') : (lit ? '#6aa646' : '#528538');
+    const cap = water ? (lit ? '#3b86c9' : '#2d6aa6') : (lit ? th.capLit : th.capDark);
     poly(g, [[ax, ay + top], [bx, by + top], [bx, by + top + capH], [ax, ay + top + capH]], cap, null);
     g.strokeStyle = 'rgba(0,0,0,0.16)';
     g.lineWidth = 1;
@@ -212,6 +239,8 @@ let layer = { tiles: null, canvas: null };
 function groundLayer(state) {
   if (layer.tiles === state.tiles) return layer.canvas;
   const c = layer.canvas ?? document.createElement('canvas');
+  const BOUNDS = boundsFor(SIZE);
+  const th = themeOf(state.theme);
   c.width = BOUNDS.w * LAYER_SCALE;
   c.height = BOUNDS.h * LAYER_SCALE;
   const g = c.getContext('2d');
@@ -235,32 +264,34 @@ function groundLayer(state) {
       const y = d - x;
       const { x: cx, y: cy } = gridToScreen(x, y);
       const type = tiles[y * SIZE + x];
-      if (type === 'water') paintWater(g, tiles, x, y, cx, cy);
-      else {
-        paintLand(g, type, cx, cy, x + seed * 31, y + seed * 17, roadMask(tiles, x, y));
-        // sandy rim where the back edges meet water
-        g.strokeStyle = 'rgba(244,232,180,0.85)';
-        g.lineWidth = 1.4;
-        g.beginPath();
-        if (isWater(tiles, x - 1, y)) {
-          g.moveTo(cx - HW + 2, cy);
-          g.lineTo(cx, cy - HH + 1);
+      if (type === 'water') paintWater(g, tiles, x, y, cx, cy, th);
+      else if (type === 'bridge') {
+        paintWater(g, tiles, x, y, cx, cy, th);
+        paintBridge(g, cx, cy, roadMask(tiles, x, y));
+      } else {
+        paintLand(g, type, cx, cy, x + seed * 31, y + seed * 17, roadMask(tiles, x, y), th);
+        // beach: a sand strip along every edge that meets water
+        const corners = { l: [cx - HW, cy], t: [cx, cy - HH], r: [cx + HW, cy], b: [cx, cy + HH] };
+        const shore = [[-1, 0, 'l', 't'], [0, -1, 't', 'r'], [1, 0, 'r', 'b'], [0, 1, 'b', 'l']];
+        for (const [dx, dy, p, q] of shore) {
+          if (!isWater(tiles, x + dx, y + dy)) continue;
+          const [ax, ay] = corners[p];
+          const [bx, by] = corners[q];
+          const k = 0.22; // strip depth, toward the tile centre
+          poly(g, [[ax, ay], [bx, by], [bx + (cx - bx) * k, by + (cy - by) * k], [ax + (cx - ax) * k, ay + (cy - ay) * k]], th.sand, null);
         }
-        if (isWater(tiles, x, y - 1)) {
-          g.moveTo(cx, cy - HH + 1);
-          g.lineTo(cx + HW - 2, cy);
-        }
-        g.stroke();
       }
-      paintSlabSides(g, tiles, x, y, cx, cy);
+      paintSlabSides(g, tiles, x, y, cx, cy, th);
     }
   }
-  layer = { tiles: state.tiles, canvas: c };
+  layer = { tiles: state.tiles, canvas: c, bounds: BOUNDS };
   return c;
 }
 
 export function drawGroundLayer(ctx, state) {
-  ctx.drawImage(groundLayer(state), BOUNDS.x, BOUNDS.y, BOUNDS.w, BOUNDS.h);
+  const c = groundLayer(state);
+  const b = layer.bounds;
+  ctx.drawImage(c, b.x, b.y, b.w, b.h);
 }
 
 /** Moving glints on every water tile. */
@@ -268,7 +299,7 @@ export function drawWaterGlints(ctx, state, time) {
   ctx.lineCap = 'round';
   ctx.lineWidth = 1.4;
   for (let i = 0; i < state.tiles.length; i++) {
-    if (state.tiles[i] !== 'water') continue;
+    if (state.tiles[i] !== 'water') continue; // bridges hide their water
     const x = i % SIZE;
     const y = Math.floor(i / SIZE);
     const { x: cx, y: cy } = gridToScreen(x, y);
@@ -286,23 +317,24 @@ export function drawWaterGlints(ctx, state, time) {
 
 // ---------- standing features ----------
 
-function tree(g, x, y, s, tone) {
+function tree(g, x, y, s, tone, th) {
   g.fillStyle = 'rgba(0,0,0,0.22)';
   g.beginPath();
   g.ellipse(x + 2.5 * s, y + 0.5, 6.5 * s, 2.6 * s, 0, 0, Math.PI * 2);
   g.fill();
   g.fillStyle = '#6b4a2b';
   g.fillRect(x - 1.2 * s, y - 4 * s, 2.4 * s, 4.5 * s);
-  const lit = shade('#3f9a4a', tone);
-  const dark = shade('#256b3a', tone);
+  const lit = shade(th.treeLit, tone);
+  const dark = shade(th.treeDark, tone);
   for (let i = 0; i < 3; i++) {
     const top = y - (25 - i * 6.5) * s;
     const bot = y - (12.5 - i * 4.5) * s;
     const w = (4.6 + i * 2.2) * s;
     poly(g, [[x, top], [x + w, bot], [x, bot + 1.6 * s], [x - w, bot]], dark, INK, 1);
     poly(g, [[x, top], [x, bot + 1.6 * s], [x - w, bot]], lit, null);
-    g.strokeStyle = 'rgba(255,255,255,0.28)';
-    g.lineWidth = 0.9;
+    g.strokeStyle = th.treeSnow ? 'rgba(255,255,255,0.95)' : 'rgba(255,255,255,0.28)';
+    g.lineWidth = th.treeSnow ? 2.2 * s : 0.9;
+    g.lineCap = 'round';
     g.beginPath();
     g.moveTo(x - 0.4 * s, top + 2 * s);
     g.lineTo(x - w * 0.62, bot - 1.2 * s);
@@ -316,9 +348,9 @@ const FOREST_LAYOUTS = [
   [[-14, 2, 0.9, 0], [-2, -5, 1.1, 0.06], [12, -2, 1.0, -0.05], [4, 8, 1.0, 0.03]],
 ];
 
-function forestArt(g, variant) {
+function forestArt(g, variant, th = THEME.summer) {
   const trees = [...FOREST_LAYOUTS[variant]].sort((a, b) => a[1] - b[1]);
-  for (const [x, y, s, tone] of trees) tree(g, x, y, s, tone);
+  for (const [x, y, s, tone] of trees) tree(g, x, y, s, tone, th);
 }
 
 function mountainArt(g, variant) {
@@ -348,9 +380,9 @@ function mountainArt(g, variant) {
   g.stroke();
 }
 
-function featureSprite(type, variant, dim) {
-  const key = `f:${type}:${variant}:${dim ? 1 : 0}`;
-  if (type === 'forest') return sprite(key, 64, 52, 32, 36, (g) => forestArt(g, variant), dim ? DIM : null);
+function featureSprite(type, variant, dim, theme) {
+  const key = `f:${type}:${variant}:${dim ? 1 : 0}:${type === 'forest' ? theme : ''}`;
+  if (type === 'forest') return sprite(key, 64, 52, 32, 36, (g) => forestArt(g, variant, themeOf(theme)), dim ? DIM : null);
   return sprite(key, 64, 64, 32, 44, (g) => mountainArt(g, variant), dim ? DIM : null);
 }
 
@@ -358,30 +390,32 @@ export function hasFeature(type) {
   return type === 'forest' || type === 'mountain';
 }
 
-export function drawFeature(ctx, type, x, y, cx, cy, alpha = 1, dim = false) {
+export function drawFeature(ctx, type, x, y, cx, cy, alpha = 1, dim = false, theme = 'summer') {
   if (!hasFeature(type)) return;
   const variant = type === 'forest' ? Math.floor(hash2(x * 5 + 1, y * 3 + 2) * 3) : Math.floor(hash2(x + 9, y + 4) * 2);
-  blit(ctx, featureSprite(type, variant, dim), cx, cy, alpha);
+  blit(ctx, featureSprite(type, variant, dim, theme), cx, cy, alpha);
 }
 
 /** A single tile with its feature, as a canvas for HTML panels. */
 export function terrainIcon(type, size) {
   const s = sprite(`ticon:${type}`, 72, 72, 36, 46, (g) => {
-    if (type === 'water') {
+    const watery = type === 'water' || type === 'bridge';
+    if (watery) {
       diamond(g, 0, 3);
-      g.fillStyle = GROUND.water;
+      g.fillStyle = THEME.summer.water;
       g.fill();
       diamond(g, 0, 3, 0.55);
       g.fillStyle = 'rgba(24,84,160,0.28)';
       g.fill();
       line(g, -12, 0, -4, 0, 'rgba(255,255,255,0.6)', 1.4);
       line(g, 3, 6, 12, 6, 'rgba(255,255,255,0.6)', 1.4);
+      if (type === 'bridge') paintBridge(g, 0, 0, 3);
     } else {
       paintLand(g, type, 0, 0, 2, 3, type === 'road' ? 3 : 0);
     }
-    const top = type === 'water' ? 3 : 0;
-    poly(g, [[-HW, top], [0, HH + top], [0, HH + 9], [-HW, 9]], type === 'water' ? '#3b86c9' : SOIL_LIT, null);
-    poly(g, [[0, HH + top], [HW, top], [HW, 9], [0, HH + 9]], type === 'water' ? '#2d6aa6' : SOIL_DARK, null);
+    const top = watery ? 3 : 0;
+    poly(g, [[-HW, top], [0, HH + top], [0, HH + 9], [-HW, 9]], watery ? '#3b86c9' : SOIL_LIT, null);
+    poly(g, [[0, HH + top], [HW, top], [HW, 9], [0, HH + 9]], watery ? '#2d6aa6' : SOIL_DARK, null);
     if (type === 'forest') forestArt(g, 0);
     else if (type === 'mountain') mountainArt(g, 0);
     else if (type === 'city' || type === 'hq') {

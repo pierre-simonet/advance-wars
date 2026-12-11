@@ -1,12 +1,19 @@
 # Iso Tactics: rules as implemented
 
-A small two-player, turn-based strategy game on a 12x12 isometric grid.
+A small two-player, turn-based strategy game on a square isometric grid
+(10x10, 12x12 or 16x16 in a skirmish; 8x8 to 12x12 in the campaign).
 All numbers below come from `src/data.js`.
 
 ## Map
 
-- 12x12 tiles, generated from an integer seed (mulberry32). The same seed
-  always gives the same map.
+- Skirmish maps come in three sizes: Small 10x10, Medium 12x12, Large 16x16.
+  They are generated from an integer seed (mulberry32). The same seed and size
+  always give the same map. The positions below are for Medium; other sizes
+  scale (Blue HQ two tiles in from the bottom corner, Red HQ at (1,1)).
+- Where the road crosses water it becomes a bridge.
+- Large maps have up to 8 neutral cities instead of 6.
+- The seed also picks the season (summer, autumn or winter). Seasons only
+  change how the map looks.
 - The map is symmetric under a 180-degree rotation, so both sides get the same
   terrain.
 - Blue HQ at (10,10), Red HQ at (1,1). A road links them. The 3x3 area around
@@ -20,6 +27,7 @@ All numbers below come from `src/data.js`.
 | Terrain  | Move cost, foot | Move cost, wheeled | Defense |
 |----------|-----------------|--------------------|---------|
 | Road     | 1               | 1                  | 0       |
+| Bridge   | 1               | 1                  | 0       |
 | Plains   | 1               | 2                  | 1       |
 | Forest   | 2               | 3                  | 2       |
 | Mountain | 3               | impassable         | 3       |
@@ -29,7 +37,7 @@ All numbers below come from `src/data.js`.
 
 ## Units
 
-Every unit has 10 HP. At most 8 units per side.
+Every unit has 10 HP. At most 8 units per side (12 on a Large map).
 
 | Unit      | Cost | Move | Class   | Range | Vision | Notes |
 |-----------|------|------|---------|-------|--------|-------|
@@ -79,6 +87,15 @@ selected (not with fog of war on).
 - If the defender survives a distance-1 attack and is not artillery, it
   counterattacks with its remaining HP, using the same formula.
 - A unit at 0 HP is removed.
+
+## Repair and joining
+
+- A unit that starts its side's turn on a building that side owns gets 2 HP
+  back, up to 10. It is free.
+- Join: a unit next to a friendly unit of the same type can merge into it when
+  at least one of the two is damaged. The joining unit is removed and the
+  other gets the sum of their HP, up to 10. Joining is the unit's action for
+  the turn and can follow a move.
 
 ## Capture
 
@@ -163,3 +180,41 @@ load. If storage is unavailable the game still runs, without saves.
   remembered.
 - A unit that has acted is drawn greyed out. A damaged unit shows its HP. A
   unit hidden behind a mountain or building is drawn through it.
+
+## Campaign
+
+Five missions against the AI, played as Blue, unlocked in order. Progress is
+remembered on the device. Each has a hand-made map and a short briefing.
+
+| # | Mission       | Teaches                          | Map   | AI     |
+|---|---------------|----------------------------------|-------|--------|
+| 1 | First steps   | Moving and attacking             | 8x8   | Easy   |
+| 2 | Take the town | Capturing, income and recruiting | 10x10 | Easy   |
+| 3 | High ground   | Terrain defense                  | 10x10 | Normal |
+| 4 | Big guns      | Artillery                        | 12x12 | Normal |
+| 5 | Final push    | Everything                       | 12x12 | Hard   |
+
+Mission 5 uses a generated map (seed 2024). The win conditions are the usual
+ones.
+
+## Interface additions
+
+- **Move preview.** The first tap on a blue tile shows the path, the unit on
+  that tile and what it could hit from there. A second tap on the same tile
+  moves.
+- **Next unit** selects the next unit that has not acted and brings it into
+  view. The camera also follows the selected unit and opens on your own HQ
+  when the map does not fit the screen.
+- **On a building**, the building is drawn toward the back of the tile and the
+  unit toward the front, so both stay visible.
+- **Battle close-up.** Your own attacks play as a short side view with both
+  units' HP. The enemy's attacks play on the map only, to keep its turn short.
+  Close-ups can be turned off on the start screen and are skipped when the
+  system asks for reduced motion.
+- **Enemy turn recap.** After the AI's turn a card lists what changed for you:
+  units lost, damage taken, enemy units destroyed, buildings taken or under
+  capture, and enemy recruits you can see.
+- **Turn start.** Each building that paid shows its income, and each repaired
+  unit shows the HP it got back.
+- **End of match.** Units recruited, destroyed and lost, and buildings
+  captured, for both sides.

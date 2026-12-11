@@ -6,7 +6,9 @@ const KEY = 'iso-tactics.save.v1';
 function looksValid(s) {
   return (
     s !== null && typeof s === 'object' &&
-    Array.isArray(s.tiles) && s.tiles.length === 144 &&
+    (s.size === undefined || (Number.isInteger(s.size) && s.size >= 6 && s.size <= 16)) &&
+    Array.isArray(s.tiles) && s.tiles.length === (s.size ?? 12) ** 2 &&
+    (s.stats === undefined || (Array.isArray(s.stats) && s.stats.length === 2 && s.stats.every((x) => x !== null && typeof x === 'object'))) &&
     Array.isArray(s.units) && Array.isArray(s.buildings) &&
     Array.isArray(s.funds) && s.funds.length === 2 &&
     (s.current === 0 || s.current === 1) &&

@@ -8,10 +8,10 @@
 //           wounded units, guards its HQ and buys to counter.
 // No level gets extra money. Every level reads the whole state, fog included.
 
-import { SIZE, TERRAIN, UNITS, UNIT_CAP, HQ_POS, CAPTURE_POINTS } from './data.js';
+import { SIZE, TERRAIN, UNITS, CAPTURE_POINTS } from './data.js';
 import {
   DIRS, idx, inBounds, manhattan, movementRange, canAttack, previewAttack,
-  buildingAt, canRecruit, applyAction,
+  buildingAt, canRecruit, applyAction, useBoard, hqOf, unitCapOf,
 } from './logic.js';
 
 export const DIFFICULTIES = ['easy', 'normal', 'hard'];
@@ -23,6 +23,7 @@ const levelOf = (state) => (DIFFICULTIES.includes(state.options?.difficulty) ? s
 
 /** `rnd` is only used on easy; normal and hard are deterministic. */
 export function aiNextAction(state, rnd = Math.random) {
+  useBoard(state);
   const level = levelOf(state);
   const player = state.current;
   const pending = state.units
@@ -78,7 +79,7 @@ function objectives(state, unit) {
     if (open.length > 0) return open;
     return enemies;
   }
-  return [...enemies, HQ_POS[1 - unit.owner]];
+  return [...enemies, hqOf(state, 1 - unit.owner)];
 }
 
 /** Material, buildings and capture progress from `player`'s side. Hard only. */
@@ -120,7 +121,7 @@ function planUnit(state, unit, level, rnd) {
   const field = distanceField(state, spec.cls, objectives(state, unit));
   const here = idx(unit.x, unit.y);
   const tiles = unit.moved ? [here] : [...movementRange(state, unit).stops].sort((a, b) => a - b);
-  const myHq = HQ_POS[player];
+  const myHq = hqOf(state, player);
   const counterWeight = hard ? 1 : 0.6;
 
   const options = [];
@@ -232,11 +233,11 @@ function wantedUnit(state, level, rnd) {
 
 function planRecruit(state, level, rnd) {
   const player = state.current;
-  if (state.units.filter((u) => u.owner === player).length >= UNIT_CAP) return null;
+  if (state.units.filter((u) => u.owner === player).length >= unitCapOf(state)) return null;
   const want = wantedUnit(state, level, rnd);
   if (want === null) return null;
 
-  const enemyHq = HQ_POS[1 - player];
+  const enemyHq = hqOf(state, 1 - player);
   const spots = state.buildings
     .filter((b) => canRecruit(state, b.x, b.y, want))
     .sort((a, b) => manhattan(a, enemyHq) - manhattan(b, enemyHq) || idx(a.x, a.y) - idx(b.x, b.y));

@@ -346,3 +346,69 @@ input[type="number"] {
   footer { padding-top: 4px; padding-bottom: calc(env(safe-area-inset-bottom) + 4px); }
   #shop { max-height: 92%; left: 30%; }
 }
+
+/* ---------- second pass: next unit, recap, battle, campaign, stats ---------- */
+#btn-next { min-width: 0; padding: 6px 10px; font-size: 14px; }
+#hint { font-size: 13px; }
+
+#recap {
+  top: 8px;
+  right: calc(env(safe-area-inset-right) + 8px);
+  max-width: 62%;
+  min-height: 0;
+  padding: 7px 10px 8px;
+  text-align: left;
+  font-size: 12.5px;
+  font-weight: 600;
+  line-height: 1.35;
+  color: var(--text);
+  pointer-events: auto;
+  z-index: 2;
+}
+#recap b { display: block; font-size: 13px; color: var(--accent); }
+#recap .bad { color: #ff9c90; }
+#recap .good { color: #8fe08a; }
+#recap small { display: block; color: var(--muted); font-weight: 500; margin-top: 2px; }
+
+#battle {
+  position: absolute;
+  left: 0;
+  right: 0;
+  margin-inline: auto;
+  top: 12%;
+  z-index: 4;
+  width: min(340px, calc(100% - 16px));
+  border: 3px solid var(--ink);
+  border-radius: 12px;
+  overflow: hidden;
+  box-shadow: 0 6px 0 rgba(0, 0, 0, 0.45);
+  pointer-events: none;
+  animation: pop-in 110ms ease-out;
+}
+#battle canvas { display: block; width: 100%; height: auto; aspect-ratio: 320 / 150; }
+
+.pane { display: flex; flex-direction: column; gap: 12px; }
+#mission-list { display: flex; flex-direction: column; gap: 6px; }
+.mission {
+  display: grid;
+  grid-template-columns: 30px 1fr auto;
+  gap: 0 10px;
+  align-items: center;
+  width: 100%;
+  min-height: 56px;
+  padding: 6px 12px 6px 8px;
+  text-align: left;
+}
+.mission .m-num { grid-row: 1 / span 2; width: 30px; height: 30px; border-radius: 50%; background: var(--bg); border: 2px solid var(--line); display: flex; align-items: center; justify-content: center; font-weight: 800; }
+.mission .m-name { font-weight: 800; }
+.mission .m-teach { grid-column: 2; font-size: 12.5px; font-weight: 500; color: var(--muted); }
+.mission .m-state { grid-row: 1 / span 2; grid-column: 3; font-size: 13px; color: var(--accent); }
+.mission.done .m-num { background: #2f7d43; border-color: #8fe08a; }
+#brief-body p { margin: 0 0 8px; line-height: 1.45; }
+#brief-kicker { font-size: 13px; text-transform: uppercase; letter-spacing: 1px; }
+
+#end-stats table { width: 100%; border-collapse: collapse; font-size: 14px; font-variant-numeric: tabular-nums; }
+#end-stats th, #end-stats td { padding: 5px 6px; text-align: center; border-bottom: 1px solid var(--line); }
+#end-stats th:first-child, #end-stats td:first-child { text-align: left; color: var(--muted); font-weight: 600; }
+#end-stats .c0 { color: #8db4ff; }
+#end-stats .c1 { color: #ff9c90; }

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { UNITS, UNIT_TYPES, CAPTURE_POINTS, INCOME_PER_BUILDING } from '../src/data.js';
+import { UNITS, UNIT_TYPES, CAPTURE_POINTS, INCOME_PER_BUILDING, REPAIR_HP } from '../src/data.js';
 import { unitFacts, terrainFacts, damageTable, howToPlay, STRONG_THRESHOLD } from '../src/help-content.js';
 
 const fact = (type) => unitFacts().find((f) => f.type === type);
@@ -31,7 +31,7 @@ test('the scout is described as a non-fighter, infantry is not', () => {
 
 test('terrain facts mark impassable as null', () => {
   const t = Object.fromEntries(terrainFacts().map((f) => [f.type, f]));
-  assert.deepEqual(terrainFacts().map((f) => f.type), ['road', 'plains', 'forest', 'mountain', 'water', 'city', 'hq']);
+  assert.deepEqual(terrainFacts().map((f) => f.type), ['road', 'bridge', 'plains', 'forest', 'mountain', 'water', 'city', 'hq']);
   assert.equal(t.mountain.wheeled, null);
   assert.equal(t.mountain.foot, 3);
   assert.equal(t.water.foot, null);
@@ -49,5 +49,6 @@ test('how-to-play text carries the rule numbers', () => {
   const text = howToPlay().flatMap((s) => [s.title, ...s.lines]).join('\n');
   assert.ok(text.includes(String(CAPTURE_POINTS)));
   assert.ok(text.includes(String(INCOME_PER_BUILDING)));
-  assert.deepEqual(howToPlay().map((s) => s.title), ['Goal', 'Your turn', 'Zones', 'Capturing', 'Income and recruiting', 'Fog of war', 'Controls']);
+  assert.ok(text.includes(`${REPAIR_HP} HP back`));
+  assert.deepEqual(howToPlay().map((s) => s.title), ['Goal', 'Your turn', 'Zones', 'Capturing', 'Repair and joining', 'Income and recruiting', 'Fog of war', 'Controls']);
 });

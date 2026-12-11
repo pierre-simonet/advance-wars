@@ -5,6 +5,7 @@
 import { SIZE } from '../data.js';
 import { gridToScreen } from '../iso.js';
 import { FACTION } from '../render/palette.js';
+import { playBattle } from './battle.js';
 
 const MOVE_MS = 80;
 
@@ -118,10 +119,29 @@ export function createRunner({ view, sound, reducedMotion, getState, onBanner })
     view.pathPreview = null;
   }
 
-  async function strike(step, g) {
+  /** The close-up for an attack and, if there is one, its counter. */
+  async function battle(first, counter, g) {
+    const st = getState();
+    const attacker = st.units.find((u) => u.id === first.attackerId);
+    const target = st.units.find((u) => u.id === first.targetId);
+    if (!attacker || !target || g !== gen) return;
+    await playBattle({ tween, sound, reducedMotion }, {
+      attacker,
+      target,
+      damage: first.damage,
+      counter: counter ? counter.damage : 0,
+      terrainA: st.tiles[attacker.y * SIZE + attacker.x],
+      terrainT: st.tiles[target.y * SIZE + target.x],
+    });
+  }
+
+  /** `quick` shows only the result on the map (after a close-up already played the exchange). */
+  async function strike(step, g, quick = false) {
     if (!step.seen && !step.attackerSeen) return;
     const { from, to } = step;
-    if (step.attackerSeen) {
+    if (quick) {
+      face(step.attackerId, from.x, from.y, to.x, to.y);
+    } else if (step.attackerSeen) {
       face(step.attackerId, from.x, from.y, to.x, to.y);
       const a = gridToScreen(from.x, from.y);
       const b = gridToScreen(to.x, to.y);
@@ -143,16 +163,16 @@ export function createRunner({ view, sound, reducedMotion, getState, onBanner })
     }
     if (g !== gen) return;
     if (step.seen) {
-      sound.play(step.kills ? 'boom' : 'hit');
+      if (!quick || step.kills) sound.play(step.kills ? 'boom' : 'hit');
       fx({ kind: 'burst', x: to.x, y: to.y, dur: 280 });
       fx({ kind: 'text', x: to.x, y: to.y, text: `-${step.damage}`, color: '#b01e1e', dur: 900 });
       shake(step.kills ? 6 : 3.5);
       if (step.kills) {
         view.hiddenIds.add(step.targetId);
         fx({ kind: 'boom', x: to.x, y: to.y, dur: 520 });
-        await wait(430);
+        await wait(quick ? 300 : 430);
       } else {
-        await tween(240, (t) => {
+        await tween(quick ? 140 : 240, (t) => {
           const k = reducedMotion ? 0 : Math.sin(t * Math.PI * 3) * (1 - t) * 3;
           view.overrides.set(step.targetId, { dx: k, dy: 0 });
         });
@@ -184,10 +204,19 @@ export function createRunner({ view, sound, reducedMotion, getState, onBanner })
   /** opts.showPath draws the path arrow during a move. */
   r.play = async (steps, opts = {}) => {
     const g = gen;
-    for (const step of steps) {
+    for (let i = 0; i < steps.length; i++) {
+      const step = steps[i];
       if (r.skipping || g !== gen) break;
       if (step.kind === 'move') await move(step, !!opts.showPath, g);
-      else if (step.kind === 'strike') await strike(step, g);
+      else if (step.kind === 'strike' && opts.battle && step.seen && step.attackerSeen) {
+        const counter = steps[i + 1] && steps[i + 1].kind === 'strike' ? steps[i + 1] : null;
+        await battle(step, counter, g);
+        await strike(step, g, true);
+        if (counter) {
+          await strike(counter, g, true);
+          i++;
+        }
+      } else if (step.kind === 'strike') await strike(step, g);
       else if (step.kind === 'capture') await capture(step);
       else if (step.kind === 'spawn') await spawn(step);
       else if (step.kind === 'banner') {

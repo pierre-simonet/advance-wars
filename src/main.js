@@ -1,12 +1,14 @@
 // The game controller: selection, commands, turns. All rules live in logic.js,
 // all drawing in render/, all panels in ui/.
 
-import { SIZE, TERRAIN, UNITS, UNIT_TYPES, UNIT_CAP, HQ_POS, CAPTURE_POINTS } from './data.js';
+import { SIZE, TERRAIN, UNITS, UNIT_TYPES, CAPTURE_POINTS, INCOME_PER_BUILDING, BOARD_SIZES } from './data.js';
 import { screenToGrid, viewToWorld } from './iso.js';
 import {
   createGame, applyAction, movementRange, pathTo, attackTargets, attackReach, previewAttack, canAttack,
   canCapture, canRecruit, unitAt, unitById, buildingAt, visibleTiles, incomeFor, idx, inBounds,
+  mergeTargets, useBoard, hqOf, unitCapOf,
 } from './logic.js';
+import { MISSIONS, createMission } from './scenarios.js';
 import { aiNextAction } from './ai.js';
 import { actionSteps } from './timeline.js';
 import { unitFacts } from './help-content.js';
@@ -42,7 +44,7 @@ const view = {
 };
 
 const ui = {
-  mode: 'idle', // idle | selected | moved | firing | forecast | shop | inspect
+  mode: 'idle', // idle | selected | moved | firing | joining | forecast | shop | inspect
   selectedId: null,
   inspectId: null,
   moveRange: null,
@@ -53,6 +55,12 @@ const ui = {
   undo: null, // state before the selected unit's move
   cursor: null,
   recruitAt: null,
+  previewTile: null, // destination being previewed (first tap); a second tap moves
+  pathPreview: null,
+  ghost: null, // { u, x, y }: the selected unit drawn faintly on the previewed tile
+  joinTargets: new Map(), // tile index -> friendly unit that can be joined
+  recap: null, // what the enemy did last turn
+  newSize: 'medium',
   pending: null, // forecast entry awaiting confirmation
   back: null, // mode to return to from the forecast
   busy: false, // an action is being played
@@ -63,7 +71,12 @@ const ui = {
 };
 
 const sound = createSound();
-const camera = createCamera(canvas, stage, { onTap, onChange: () => {}, hasMatch: () => state !== null });
+const camera = createCamera(canvas, stage, {
+  onTap,
+  onChange: () => {},
+  hasMatch: () => state !== null,
+  home: () => (state ? hqOf(state, viewer()) : null),
+});
 const runner = createRunner({ view, sound, reducedMotion, getState: () => state, onBanner: showBanner });
 
 // ---------- helpers ----------
@@ -98,6 +111,7 @@ function frame(now) {
   raf = 0;
   schedule(); // first, so one bad frame cannot stop the loop
   runner.tick(now);
+  camera.update();
   render(ctx, {
     state,
     cam: camera.cam,
@@ -114,6 +128,8 @@ function frame(now) {
     marks: ui.busy ? NO_MARKS : ui.marks,
     cursor: ui.cursor,
     ...view,
+    ghost: ui.busy ? null : ui.ghost,
+    pathPreview: view.pathPreview ?? (ui.busy ? null : ui.pathPreview),
   });
   if (menuOpen()) repositionMenus(menuAnchor());
 }
@@ -130,6 +146,7 @@ const HINTS = {
   selected: 'Blue: move. Red outline: attack reach. Tap the unit for commands.',
   moved: 'Choose a command.',
   firing: 'Tap a target.',
+  joining: 'Tap the unit to join.',
   forecast: 'Confirm the attack.',
   shop: 'Choose a unit to recruit.',
   inspect: 'Enemy reach: where it can move and what it can hit.',
@@ -175,11 +192,15 @@ function refresh() {
     fundsOwner: fundsOf,
   });
   $('btn-end').disabled = !humanTurn() || ui.busy;
+  $('btn-next').disabled = !humanTurn() || ui.busy || !['idle', 'selected', 'inspect'].includes(ui.mode) ||
+    !state.units.some((u) => u.owner === state.current && !u.done);
+  renderRecap();
   setAiNote(ui.aiTurn && !over ? 'Red is playing… tap the map to fast-forward' : null);
 
   if (over) setHint(`${FACTION_NAME[state.winner]} won the match.`);
   else if (ui.aiTurn) setHint('Enemy turn.');
   else if (ui.mode === 'selected' && selected()?.moved) setHint('Tap the unit for commands, or a red target to attack.');
+  else if (ui.mode === 'selected' && ui.previewTile !== null) setHint('Tap the same tile again to move there.');
   else setHint(HINTS[ui.mode] ?? '');
 
   // Info box: the unit being commanded or inspected, else the tile under the cursor.
@@ -224,8 +245,38 @@ function clearSelection() {
   ui.recruitAt = null;
   ui.pending = null;
   ui.back = null;
+  ui.previewTile = null;
+  ui.pathPreview = null;
+  ui.ghost = null;
+  ui.joinTargets = new Map();
   hideMenus();
   hideShop();
+}
+
+/** First tap on a blue tile: show the path, the unit there, and what it could hit from there. */
+function previewMove(unit, i) {
+  const { x, y } = tileXY(i);
+  ui.previewTile = i;
+  ui.pathPreview = pathTo(ui.moveRange, idx(unit.x, unit.y), i);
+  ui.ghost = { u: unit, x, y };
+  ui.reachZone = attackReach(state, { ...unit, x, y, moved: true });
+  ui.marks = marksIn(unit, ui.reachZone);
+  ui.targets = new Map();
+  sound.play('menu');
+}
+
+/** Selects the next unit of the current player that has not acted, and brings it into view. */
+function nextUnit() {
+  if (!humanTurn() || ui.busy) return;
+  if (ui.mode !== 'idle' && ui.mode !== 'selected' && ui.mode !== 'inspect') return; // finish or cancel the open command first
+  ui.recap = null;
+  const idle = state.units.filter((u) => u.owner === state.current && !u.done).sort((a, b) => a.id - b.id);
+  if (idle.length === 0) return;
+  const after = idle.find((u) => ui.selectedId !== null && u.id > ui.selectedId) ?? idle[0];
+  sound.play('select');
+  selectUnit(after);
+  camera.ensureVisible(after.x, after.y, true);
+  refresh();
 }
 
 function targetsOf(unit) {
@@ -262,6 +313,7 @@ function selectUnit(unit, undo = null) {
   ui.reachZone = attackReach(state, unit);
   ui.targets = targetsOf(unit);
   ui.marks = marksIn(unit, ui.reachZone);
+  camera.ensureVisible(unit.x, unit.y);
 }
 
 function inspectUnit(unit) {
@@ -288,12 +340,17 @@ function openMenu() {
   if (!u) return;
   ui.mode = 'moved';
   ui.moveZone = null;
+  ui.previewTile = null;
+  ui.pathPreview = null;
+  ui.ghost = null;
+  ui.joinTargets = new Map(mergeTargets(state, u).map((t) => [idx(t.x, t.y), t]));
   ui.reachZone = attackReach(state, { ...u, moved: true });
   ui.targets = targetsOf(u);
   ui.marks = new Set(ui.targets.keys());
   const items = [];
   if (ui.targets.size > 0) items.push({ id: 'fire', label: 'Fire', primary: true });
   if (canCapture(state, u)) items.push({ id: 'capture', label: 'Capture', primary: ui.targets.size === 0 });
+  if (ui.joinTargets.size > 0) items.push({ id: 'join', label: 'Join' });
   items.push({ id: 'wait', label: 'Wait' });
   items.push({ id: 'cancel', label: ui.undo ? 'Cancel move' : 'Cancel', quiet: true });
   sound.play('menu');
@@ -309,6 +366,17 @@ function onCommand(id) {
     refresh();
   } else if (id === 'capture' || id === 'wait') {
     doSimple(id);
+  } else if (id === 'join') {
+    if (ui.joinTargets.size === 1) doJoin([...ui.joinTargets.values()][0]);
+    else {
+      hideMenus();
+      ui.mode = 'joining';
+      ui.marks = new Set();
+      ui.targets = new Map();
+      ui.reachZone = new Set(ui.joinTargets.keys());
+      sound.play('menu');
+      refresh();
+    }
   } else {
     const u = selected();
     if (ui.undo) {
@@ -346,7 +414,7 @@ function openShop(i) {
   const me = state.current;
   ui.mode = 'shop';
   ui.recruitAt = i;
-  const capped = state.units.filter((u) => u.owner === me).length >= UNIT_CAP;
+  const capped = state.units.filter((u) => u.owner === me).length >= unitCapOf(state);
   const facts = new Map(unitFacts().map((f) => [f.type, f]));
   const rows = UNIT_TYPES.map((type) => {
     const f = facts.get(type);
@@ -377,6 +445,7 @@ async function perform(action, path = null) {
     return false;
   }
   ui.busy = true;
+  if (!ui.aiTurn) ui.recap = null;
   hideMenus();
   hideShop();
   refresh();
@@ -386,7 +455,7 @@ async function perform(action, path = null) {
   // Animations are a nicety: if one fails, the action still applies.
   try {
     steps = actionSteps(before, action, path, visibleFor(before), viewer());
-    await runner.play(steps.filter(isPre), { showPath: action.type === 'move' && !ui.aiTurn });
+    await runner.play(steps.filter(isPre), { showPath: action.type === 'move' && !ui.aiTurn, battle: battleScenes() && !ui.aiTurn });
   } catch (err) {
     console.error(err);
   }
@@ -395,6 +464,7 @@ async function perform(action, path = null) {
   runner.reset();
   persist();
   try {
+    if (action.type === 'endTurn') turnStartPopups(before, next);
     await runner.play(steps.filter((s) => !isPre(s)));
   } catch (err) {
     console.error(err);
@@ -402,6 +472,40 @@ async function perform(action, path = null) {
   if (mine !== epoch) return false;
   ui.busy = false;
   return true;
+}
+
+const battleScenes = () => !reducedMotion && !!getPref('battle', true);
+
+/** Floating "+100" on each building that just paid, and "+2" on each unit just repaired. */
+function turnStartPopups(before, next) {
+  if (runner.skipping) return;
+  const hotseatFog = next.options.mode === 'hotseat' && next.options.fog;
+  const mine = next.options.mode === 'hotseat' || next.current === 0;
+  if (hotseatFog) return; // the pass screen covers the map
+  const now = performance.now();
+  let n = 0;
+  if (mine) {
+    for (const b of next.buildings) {
+      if (b.owner !== next.current) continue;
+      view.effects.push({ kind: 'text', x: b.x, y: b.y, text: `+${INCOME_PER_BUILDING}`, color: '#1c7a34', t0: now + 250 + n * 70, dur: 1100 });
+      n++;
+    }
+  }
+  const vis = visibleFor(next);
+  for (const u of next.units) {
+    const old = unitById(before, u.id);
+    if (!old || u.hp <= old.hp) continue;
+    if (u.owner !== viewer() && vis !== null && !vis.has(idx(u.x, u.y))) continue;
+    view.effects.push({ kind: 'text', x: u.x, y: u.y, text: `+${u.hp - old.hp} HP`, color: '#1c7a34', t0: now + 250, dur: 1100 });
+  }
+}
+
+async function doJoin(target) {
+  if (ui.busy || ui.selectedId === null) return;
+  const action = { type: 'merge', unitId: ui.selectedId, targetId: target.id };
+  clearSelection();
+  await perform(action);
+  if (state) afterAction();
 }
 
 function afterAction() {
@@ -505,6 +609,7 @@ function onTap(vx, vy) {
   const w = viewToWorld(camera.cam, vx, vy);
   const { x, y } = screenToGrid(w.x, w.y);
   const modal = ui.mode === 'moved' || ui.mode === 'forecast';
+  if (ui.recap) ui.recap = null;
   if (!inBounds(x, y)) {
     if (modal) return;
     clearSelection();
@@ -520,6 +625,15 @@ function onTap(vx, vy) {
   if (ui.mode === 'moved') {
     const t = ui.targets.get(i);
     if (t) openForecast(t, 'moved');
+    return;
+  }
+  if (ui.mode === 'joining') {
+    const t = ui.joinTargets.get(i);
+    if (t) doJoin(t);
+    else {
+      openMenu();
+      refresh();
+    }
     return;
   }
   if (ui.mode === 'firing') {
@@ -538,7 +652,11 @@ function onTap(vx, vy) {
       return;
     }
     if (ui.moveZone && ui.moveZone.has(i) && there === null) {
-      doMove(sel, x, y);
+      if (ui.previewTile === i) doMove(sel, x, y);
+      else {
+        previewMove(sel, i);
+        refresh();
+      }
       return;
     }
     if (there && there.id === sel.id) {
@@ -568,7 +686,10 @@ function onTap(vx, vy) {
 
 async function runAi() {
   const mine = epoch;
+  const startOfTurn = state;
+  let endOfTurn = null; // the position just before Red ended its turn
   ui.aiTurn = true;
+  ui.recap = null;
   clearSelection();
   ui.cursor = null;
   refresh();
@@ -600,6 +721,7 @@ async function runAi() {
     } else if (action.type === 'capture' || action.type === 'recruit') {
       pause = 120;
     }
+    if (action.type === 'endTurn') endOfTurn = state;
     let ok = await perform(action, path);
     if (mine !== epoch) return;
     if (!ok) {
@@ -614,7 +736,49 @@ async function runAi() {
   runner.resume();
   ui.aiTurn = false;
   ui.busy = false;
+  ui.recap = state.winner === null ? enemyTurnRecap(startOfTurn, endOfTurn ?? state) : null;
   beginTurn();
+}
+
+/** What changed for the player during the enemy turn. Only what the player may know. */
+function enemyTurnRecap(before, after) {
+  const me = 0;
+  const vis = visibleFor(after);
+  const sees = (x, y) => vis === null || vis.has(idx(x, y));
+  const names = (units) => units.map((u) => UNITS[u.type].name).join(', ');
+  const lines = [];
+  const lost = before.units.filter((u) => u.owner === me && !unitById(after, u.id));
+  if (lost.length) lines.push({ cls: 'bad', text: `Lost: ${names(lost)}` });
+  let damage = 0;
+  for (const u of after.units) {
+    const old = unitById(before, u.id);
+    if (u.owner === me && old && old.hp > u.hp) damage += old.hp - u.hp;
+  }
+  if (damage) lines.push({ cls: 'bad', text: `Damage taken: ${damage} HP` });
+  const killed = before.units.filter((u) => u.owner !== me && !unitById(after, u.id) && sees(u.x, u.y));
+  if (killed.length) lines.push({ cls: 'good', text: `Destroyed: ${names(killed)}` });
+  for (const b of after.buildings) {
+    const old = buildingAt(before, b.x, b.y);
+    const what = b.type === 'hq' ? 'HQ' : 'city';
+    if (old && old.owner !== b.owner && b.owner !== me && (old.owner === me || sees(b.x, b.y))) lines.push({ cls: old.owner === me ? 'bad' : '', text: old.owner === me ? `Red took your ${what}` : `Red took a ${what}` });
+    else if (b.owner === me && b.capture < CAPTURE_POINTS) lines.push({ cls: 'bad', text: `Red is capturing your ${what} (${b.capture}/${CAPTURE_POINTS} left)` });
+  }
+  const recruits = after.units.filter((u) => u.owner !== me && u.id >= before.nextId && sees(u.x, u.y));
+  if (recruits.length) lines.push({ cls: '', text: `Red recruited: ${names(recruits)}` });
+  if (lines.length === 0) lines.push({ cls: '', text: 'Nothing you could see.' });
+  return lines;
+}
+
+let recapShown = null;
+function renderRecap() {
+  const box = $('recap');
+  const lines = ui.aiTurn || ui.pass ? null : ui.recap;
+  if (lines === recapShown) return;
+  recapShown = lines;
+  box.hidden = !lines;
+  box.textContent = '';
+  if (!lines) return;
+  box.append(el('b', { text: 'Enemy turn' }), ...lines.map((l) => el('span', { class: l.cls, text: l.text, style: 'display:block' })), el('small', { text: 'Tap to dismiss' }));
 }
 
 // ---------- overlays ----------
@@ -623,13 +787,85 @@ function showEnd() {
   if (!$('overlay-end').hidden) return;
   $('end-title').textContent = `${FACTION_NAME[state.winner]} wins`;
   $('end-title').style.color = FACTION[state.winner];
-  const hqTaken = state.buildings.some((b) => b.type === 'hq' && b.owner === state.winner && (b.x !== HQ_POS[state.winner].x || b.y !== HQ_POS[state.winner].y));
+  const hqTaken = state.buildings.filter((b) => b.type === 'hq' && b.owner === state.winner).length === 2;
   $('end-detail').textContent = `${hqTaken ? 'Enemy HQ captured' : 'All enemy units destroyed'} on day ${state.day}.`;
+  const stats = state.stats ?? [{}, {}];
+  const row = (label, key) => el('tr', {}, el('td', { text: label }), el('td', { class: 'c0', text: String(stats[0][key] ?? 0) }), el('td', { class: 'c1', text: String(stats[1][key] ?? 0) }));
+  $('end-stats').textContent = '';
+  $('end-stats').append(el('table', {},
+    el('tr', {}, el('th', {}), el('th', { class: 'c0', text: 'Blue' }), el('th', { class: 'c1', text: 'Red' })),
+    row('Units recruited', 'built'),
+    row('Units destroyed', 'kills'),
+    row('Units lost', 'lost'),
+    row('Buildings captured', 'captured'),
+  ));
+  const mission = state.options.mission;
+  const won = mission !== undefined && state.winner === 0;
+  if (won) setPref('campaign', Math.max(getPref('campaign', 0), mission + 1));
+  $('btn-next-mission').hidden = !(won && mission + 1 < MISSIONS.length);
+  $('btn-next-mission').onclick = () => startMission(mission + 1);
+  if (mission !== undefined && state.winner !== 0) {
+    $('btn-next-mission').hidden = false;
+    $('btn-next-mission').textContent = 'Try again';
+    $('btn-next-mission').onclick = () => startMission(mission);
+  } else {
+    $('btn-next-mission').textContent = 'Next mission';
+  }
   $('overlay-end').hidden = false;
   sound.play(aiMode() && state.winner === 1 ? 'lose' : 'win');
 }
 
+function setTab(tab) {
+  $('tab-skirmish').classList.toggle('on', tab === 'skirmish');
+  $('tab-campaign').classList.toggle('on', tab === 'campaign');
+  $('pane-skirmish').hidden = tab !== 'skirmish';
+  $('pane-campaign').hidden = tab !== 'campaign';
+  if (tab === 'campaign') renderMissions();
+}
+
+function setSize(key) {
+  ui.newSize = key;
+  for (const k of Object.keys(BOARD_SIZES)) $(`size-${k}`).classList.toggle('on', k === key);
+}
+
+function renderMissions() {
+  const progress = getPref('campaign', 0);
+  const list = $('mission-list');
+  list.textContent = '';
+  MISSIONS.forEach((m, i) => {
+    const locked = i > progress;
+    list.append(el('button', { type: 'button', class: `mission${i < progress ? ' done' : ''}`, disabled: locked, onclick: () => startMission(i) },
+      el('span', { class: 'm-num', text: i < progress ? '✓' : String(i + 1) }),
+      el('span', { class: 'm-name', text: m.name }),
+      el('span', { class: 'm-state', text: locked ? 'Locked' : i < progress ? 'Replay' : 'Play' }),
+      el('span', { class: 'm-teach', text: m.teaches }),
+    ));
+  });
+}
+
+function openMatch(next) {
+  clearGame();
+  epoch++;
+  resetView();
+  state = useBoard(next);
+  for (const id of ['overlay-start', 'overlay-end', 'overlay-pass', 'overlay-confirm', 'overlay-brief']) $(id).hidden = true;
+  persist();
+  camera.start();
+}
+
+function startMission(index) {
+  openMatch(createMission(index));
+  const m = MISSIONS[index];
+  $('brief-kicker').textContent = `Mission ${index + 1} of ${MISSIONS.length} · ${m.teaches}`;
+  $('brief-title').textContent = m.name;
+  $('brief-body').textContent = '';
+  $('brief-body').append(...m.brief.map((text) => el('p', { text })));
+  $('overlay-brief').hidden = false;
+  refresh();
+}
+
 function showStart() {
+  if (!$('pane-campaign').hidden) renderMissions();
   $('btn-continue').hidden = !(state && state.winner === null);
   $('overlay-end').hidden = true;
   $('overlay-start').hidden = false;
@@ -654,6 +890,7 @@ function setDifficulty(level) {
 function resetView() {
   runner.cancel();
   view.facing.clear();
+  ui.recap = null;
   clearSelection();
   ui.cursor = null;
   ui.busy = false;
@@ -663,13 +900,7 @@ function resetView() {
 
 function newMatch() {
   const seed = Math.max(1, Math.floor(Number($('seed').value)) || 1);
-  clearGame();
-  epoch++;
-  resetView();
-  state = createGame({ seed, mode: ui.newMode, fog: $('fog').checked, difficulty: ui.newDifficulty });
-  for (const id of ['overlay-start', 'overlay-end', 'overlay-pass', 'overlay-confirm']) $(id).hidden = true;
-  persist();
-  camera.start();
+  openMatch(createGame({ seed, mode: ui.newMode, fog: $('fog').checked, difficulty: ui.newDifficulty, size: BOARD_SIZES[ui.newSize] }));
   showBanner({ player: 0, day: 1 });
   beginTurn();
   if (!getPref('guideSeen', false)) {
@@ -695,6 +926,20 @@ function titleArt() {
 // ---------- wiring ----------
 
 $('btn-end').addEventListener('click', requestEndTurn);
+$('btn-next').addEventListener('click', nextUnit);
+$('recap').addEventListener('click', () => {
+  ui.recap = null;
+  refresh();
+});
+$('tab-skirmish').addEventListener('click', () => setTab('skirmish'));
+$('tab-campaign').addEventListener('click', () => setTab('campaign'));
+for (const k of Object.keys(BOARD_SIZES)) $(`size-${k}`).addEventListener('click', () => setSize(k));
+$('opt-battle').addEventListener('change', () => setPref('battle', $('opt-battle').checked));
+$('btn-brief').addEventListener('click', () => {
+  $('overlay-brief').hidden = true;
+  showBanner({ player: 0, day: 1 });
+  beginTurn();
+});
 $('btn-confirm-yes').addEventListener('click', endTurn);
 $('btn-confirm-no').addEventListener('click', () => { $('overlay-confirm').hidden = true; });
 $('btn-fit').addEventListener('click', () => {
@@ -729,12 +974,15 @@ $('btn-pass').addEventListener('click', () => {
 schedule();
 initHelp();
 titleArt();
+$('opt-battle').checked = !!getPref('battle', true);
 $('btn-sound').classList.toggle('off', sound.muted);
 randomSeed();
 state = loadGame();
 camera.resize();
 try {
   if (!state) throw new Error('no save');
+  useBoard(state);
+  camera.start();
   setMode(state.options.mode);
   setDifficulty(state.options.difficulty ?? 'normal');
   $('fog').checked = !!state.options.fog;
@@ -755,7 +1003,7 @@ window.__game = {
   set state(next) {
     epoch++;
     resetView();
-    state = next;
+    state = useBoard(next);
     beginTurn();
   },
   get cam() { return camera.cam; },

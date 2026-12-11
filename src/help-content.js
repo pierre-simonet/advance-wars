@@ -2,7 +2,7 @@
 // figure is read from data.js so the guide cannot drift from the rules.
 
 import {
-  TERRAIN, UNITS, UNIT_TYPES, BASE_DAMAGE, CAPTURE_POINTS, INCOME_PER_BUILDING, UNIT_CAP, MAX_HP, BUILDING_VISION,
+  TERRAIN, UNITS, UNIT_TYPES, BASE_DAMAGE, CAPTURE_POINTS, INCOME_PER_BUILDING, UNIT_CAP, UNIT_CAP_LARGE, MAX_HP, BUILDING_VISION, REPAIR_HP,
 } from './data.js';
 
 /** Base damage at or above this counts as a strong matchup. */
@@ -45,7 +45,7 @@ export function unitFacts() {
   });
 }
 
-const TERRAIN_ORDER = ['road', 'plains', 'forest', 'mountain', 'water', 'city', 'hq'];
+const TERRAIN_ORDER = ['road', 'bridge', 'plains', 'forest', 'mountain', 'water', 'city', 'hq'];
 
 export function terrainFacts() {
   const cost = (v) => (Number.isFinite(v) ? v : null);
@@ -74,10 +74,10 @@ export function howToPlay() {
       title: 'Your turn',
       lines: [
         '1. Tap one of your units to select it.',
-        '2. Tap a blue tile to move there. A command menu opens next to the unit.',
-        '3. Choose Fire, Capture or Wait. Cancel takes the move back.',
+        '2. Tap a blue tile to preview the move: you see the path and what the unit could hit from there. Tap the same tile again to go.',
+        '3. A command menu opens next to the unit. Choose Fire, Capture, Join or Wait. Cancel takes the move back.',
         '4. When every unit has acted, tap End turn.',
-        'Each unit moves once and acts once per turn. Tap the selected unit again to act without moving.',
+        'Each unit moves once and acts once per turn. Tap the selected unit again to act without moving. "Next unit" jumps to a unit that has not acted.',
       ],
     },
     {
@@ -98,10 +98,17 @@ export function howToPlay() {
       ],
     },
     {
+      title: 'Repair and joining',
+      lines: [
+        `A unit that starts your turn on a building you own gets ${REPAIR_HP} HP back.`,
+        'Join: a unit next to a friendly unit of the same type can merge into it when either is damaged. Their HP add up, to a full unit at most.',
+      ],
+    },
+    {
       title: 'Income and recruiting',
       lines: [
         `Each building you own pays ${INCOME_PER_BUILDING} at the start of your turn.`,
-        `Tap your empty HQ or city to recruit. New units act next turn. At most ${UNIT_CAP} units per side.`,
+        `Tap your empty HQ or city to recruit. New units act next turn. At most ${UNIT_CAP} units per side (${UNIT_CAP_LARGE} on a large map).`,
       ],
     },
     {

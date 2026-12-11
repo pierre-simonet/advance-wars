@@ -183,6 +183,17 @@ export function drawUnit(ctx, u, cx, cy, opts = {}) {
   }
 }
 
+/** The bare sprite at any scale, standing on (x, y). For the battle close-up. */
+export function paintUnitArt(ctx, type, owner, x, y, scale = 1, flip = false, alpha = 1) {
+  if (alpha <= 0) return;
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.scale(scale, scale);
+  ctx.imageSmoothingQuality = 'high';
+  blit(ctx, unitSprite(type, owner, false), 0, 0, alpha, flip);
+  ctx.restore();
+}
+
 export function unitIcon(type, owner, size) {
   return toIcon(unitSprite(type, owner, false), size);
 }

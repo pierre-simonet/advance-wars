@@ -4,13 +4,16 @@ import { SIZE } from '../data.js';
 import { TILE_W, TILE_H, gridToScreen, viewToWorld, worldToView, zoomAt } from '../iso.js';
 
 const TAP_SLOP = 8; // px a pointer may travel and still count as a tap
-const MAP_W = SIZE * TILE_W;
-const MAP_H = SIZE * TILE_H;
-const MAP_CENTER = gridToScreen((SIZE - 1) / 2, (SIZE - 1) / 2);
+// The board size follows the match, so these are read when needed.
+const mapW = () => SIZE * TILE_W;
+const mapH = () => SIZE * TILE_H;
+const mapCenter = () => gridToScreen((SIZE - 1) / 2, (SIZE - 1) / 2);
+const START_ZOOM = 0.8; // below this, tiles get too small to tap on a phone
 
-/** hooks: { onTap(vx, vy), onChange(), hasMatch() } */
+/** hooks: { onTap(vx, vy), onChange(), hasMatch(), home() -> {x, y} tile to open on } */
 export function createCamera(canvas, stage, hooks) {
   const c = { cam: { zoom: 1, x: 0, y: 0 }, viewW: 0, viewH: 0, dpr: 1, fitZoom: 1 };
+  let glide = null; // world point the camera is easing toward
 
   const centerOn = (wx, wy) => {
     c.cam.x = c.viewW / 2 - wx * c.cam.zoom;
@@ -20,22 +23,38 @@ export function createCamera(canvas, stage, hooks) {
   const clamp = () => {
     c.cam.zoom = Math.min(Math.max(c.cam.zoom, c.fitZoom * 0.9), Math.max(2.6, c.fitZoom * 2));
     const m = viewToWorld(c.cam, c.viewW / 2, c.viewH / 2);
-    centerOn(Math.min(Math.max(m.x, -MAP_W / 2), MAP_W / 2), Math.min(Math.max(m.y, -TILE_H / 2), MAP_H - TILE_H / 2));
+    // Keep the board filling the view: the centre may not get closer to a board
+    // edge than 30% of the view, unless the whole board is smaller than that.
+    const range = (lo, hi, pad) => (lo + pad <= hi - pad ? [lo + pad, hi - pad] : [(lo + hi) / 2, (lo + hi) / 2]);
+    const [x0, x1] = range(-mapW() / 2, mapW() / 2, (c.viewW * 0.3) / c.cam.zoom);
+    const [y0, y1] = range(-TILE_H / 2, mapH() + 16, (c.viewH * 0.3) / c.cam.zoom);
+    centerOn(Math.min(Math.max(m.x, x0), x1), Math.min(Math.max(m.y, y0), y1));
+  };
+
+  const computeFit = () => {
+    c.fitZoom = Math.min(c.viewW / (mapW() + 24), c.viewH / (mapH() + 96));
   };
 
   c.fit = () => {
+    glide = null;
+    computeFit();
     c.cam.zoom = c.fitZoom;
-    centerOn(MAP_CENTER.x, MAP_CENTER.y + 2);
+    centerOn(mapCenter().x, mapCenter().y + 2);
   };
 
   /** Opening view: the whole map if tiles stay tappable, otherwise zoomed in on the middle. */
   c.start = () => {
-    if (c.fitZoom >= 0.8) {
+    glide = null;
+    computeFit();
+    if (c.fitZoom >= START_ZOOM) {
       c.fit();
       return;
     }
-    c.cam.zoom = 0.8;
-    centerOn(MAP_CENTER.x, MAP_CENTER.y + 2);
+    // Too big to show whole: open on the player's own corner.
+    c.cam.zoom = START_ZOOM;
+    const home = hooks.home ? hooks.home() : null;
+    const w = home ? gridToScreen(home.x, home.y) : mapCenter();
+    centerOn(w.x, w.y - 40);
     clamp();
   };
 
@@ -47,11 +66,29 @@ export function createCamera(canvas, stage, hooks) {
     clamp();
   };
 
-  c.ensureVisible = (x, y) => {
+  /** Eases the camera until the tile is comfortably on screen. `force` centres it even if visible. */
+  c.ensureVisible = (x, y, force = false) => {
     const w = gridToScreen(x, y);
     const v = worldToView(c.cam, w.x, w.y);
-    const m = 48;
-    if (v.x < m || v.y < m + 20 || v.x > c.viewW - m || v.y > c.viewH - m) c.focus(x, y);
+    const mx = Math.min(70, c.viewW * 0.2);
+    const my = Math.min(90, c.viewH * 0.2);
+    if (force || v.x < mx || v.y < my || v.x > c.viewW - mx || v.y > c.viewH - my) glide = { x: w.x, y: w.y };
+  };
+
+  /** Advances a pan in progress. Called once per frame. */
+  c.update = () => {
+    if (!glide) return;
+    const m = viewToWorld(c.cam, c.viewW / 2, c.viewH / 2);
+    const dx = glide.x - m.x;
+    const dy = glide.y - m.y;
+    if (Math.hypot(dx, dy) < 1) {
+      glide = null;
+      return;
+    }
+    const before = { x: c.cam.x, y: c.cam.y };
+    centerOn(m.x + dx * 0.2, m.y + dy * 0.2);
+    clamp();
+    if (Math.abs(c.cam.x - before.x) + Math.abs(c.cam.y - before.y) < 0.05) glide = null; // clamped: as close as it gets
   };
 
   /** Centre of a tile in stage CSS pixels. */
@@ -71,7 +108,7 @@ export function createCamera(canvas, stage, hooks) {
     c.dpr = Math.min(window.devicePixelRatio || 1, 3);
     canvas.width = Math.round(c.viewW * c.dpr);
     canvas.height = Math.round(c.viewH * c.dpr);
-    c.fitZoom = Math.min(c.viewW / (MAP_W + 24), c.viewH / (MAP_H + 96));
+    computeFit();
     if (first) {
       if (hooks.hasMatch()) c.start();
       else c.fit();
@@ -105,6 +142,7 @@ export function createCamera(canvas, stage, hooks) {
     }
     const p = localPoint(e);
     pointers.set(e.pointerId, { x: p.x, y: p.y, startX: p.x, startY: p.y });
+    glide = null; // the player's hand wins over an automatic pan
     if (pointers.size === 1) {
       gesture = { moved: false, pinch: null };
     } else if (pointers.size === 2 && gesture) {
@@ -158,6 +196,7 @@ export function createCamera(canvas, stage, hooks) {
   canvas.addEventListener('wheel', (e) => {
     e.preventDefault();
     const p = localPoint(e);
+    glide = null;
     c.cam = zoomAt(c.cam, p.x, p.y, c.cam.zoom * Math.exp(-e.deltaY * 0.0015));
     clamp();
     hooks.onChange();

@@ -1,18 +1,23 @@
 // Game rules. Pure functions over a plain, JSON-serialisable state. No DOM.
 //
 // State shape:
-//   { seed, tiles: string[144], buildings: [{type, owner, x, y, capture}],
+//   { seed, size, tiles: string[size*size], buildings: [{type, owner, x, y, capture}],
 //     units: [{id, type, owner, x, y, hp, moved, done}], funds: [n, n],
-//     current: 0|1, day, winner: null|0|1, nextId, options: {mode, fog} }
+//     current: 0|1, day, winner: null|0|1, nextId, unitCap, theme,
+//     stats: [{built, lost, kills, captured}, ...], options: {mode, fog, difficulty} }
+//   Older saves have no size, unitCap, theme or stats: they read as 12, 8,
+//   'summer' and zeros.
 //
 // Actions:
 //   {type:'move', unitId, x, y}      {type:'attack', unitId, targetId}
 //   {type:'capture', unitId}         {type:'wait', unitId}
 //   {type:'recruit', x, y, unitType} {type:'endTurn'}
+//   {type:'merge', unitId, targetId}
 
 import {
-  SIZE, MAX_HP, UNIT_CAP, CAPTURE_POINTS, INCOME_PER_BUILDING, BUILDING_VISION,
-  TERRAIN, UNITS, UNIT_TYPES, BASE_DAMAGE, HQ_POS, START_UNITS,
+  SIZE, DEFAULT_SIZE, MAX_HP, UNIT_CAP, CAPTURE_POINTS, INCOME_PER_BUILDING, BUILDING_VISION, REPAIR_HP,
+  TERRAIN, UNITS, UNIT_TYPES, BASE_DAMAGE, START_UNITS, THEMES,
+  setBoardSize, unitCapFor, hqPositions,
 } from './data.js';
 import { generateMap } from './map.js';
 
@@ -21,10 +26,25 @@ export const idx = (x, y) => y * SIZE + x;
 export const inBounds = (x, y) => Number.isInteger(x) && Number.isInteger(y) && x >= 0 && y >= 0 && x < SIZE && y < SIZE;
 export const manhattan = (a, b) => Math.abs(a.x - b.x) + Math.abs(a.y - b.y);
 
+/** Points the shared board size at this state's board. Call before working on a state. */
+export function useBoard(state) {
+  const size = state.size ?? DEFAULT_SIZE;
+  if (size !== SIZE) setBoardSize(size);
+  return state;
+}
+
+const newStats = () => [{ built: 0, lost: 0, kills: 0, captured: 0 }, { built: 0, lost: 0, kills: 0, captured: 0 }];
+
 export function emptyState(overrides = {}) {
+  const size = overrides.size ?? DEFAULT_SIZE;
+  setBoardSize(size);
   return {
     seed: 0,
-    tiles: new Array(SIZE * SIZE).fill('plains'),
+    size,
+    unitCap: UNIT_CAP,
+    theme: 'summer',
+    stats: newStats(),
+    tiles: new Array(size * size).fill('plains'),
     buildings: [],
     units: [],
     funds: [0, 0],
@@ -37,20 +57,26 @@ export function emptyState(overrides = {}) {
   };
 }
 
-export function createGame({ seed = 1, mode = 'hotseat', fog = false, difficulty = 'normal' } = {}) {
-  const { tiles, buildings } = generateMap(seed);
+export function createGame({ seed = 1, mode = 'hotseat', fog = false, difficulty = 'normal', size = DEFAULT_SIZE } = {}) {
+  const { tiles, buildings } = generateMap(seed, size);
+  const blueHq = hqPositions(size)[0];
   const units = [];
   let nextId = 1;
   for (const owner of [0, 1]) {
     for (const { type, dx, dy } of START_UNITS) {
-      const bx = HQ_POS[0].x + dx;
-      const by = HQ_POS[0].y + dy;
-      const x = owner === 0 ? bx : SIZE - 1 - bx;
-      const y = owner === 0 ? by : SIZE - 1 - by;
+      const bx = blueHq.x + dx;
+      const by = blueHq.y + dy;
+      const x = owner === 0 ? bx : size - 1 - bx;
+      const y = owner === 0 ? by : size - 1 - by;
       units.push({ id: nextId++, type, owner, x, y, hp: MAX_HP, moved: false, done: false });
     }
   }
-  const state = emptyState({ seed, tiles, buildings, units, nextId, options: { mode, fog, difficulty } });
+  const state = emptyState({
+    seed, size, tiles, buildings, units, nextId,
+    unitCap: unitCapFor(size),
+    theme: THEMES[seed % THEMES.length],
+    options: { mode, fog, difficulty },
+  });
   state.funds[0] = incomeFor(state, 0);
   return state;
 }
@@ -59,6 +85,9 @@ export const unitAt = (state, x, y) => state.units.find((u) => u.x === x && u.y 
 export const unitById = (state, id) => state.units.find((u) => u.id === id) ?? null;
 export const buildingAt = (state, x, y) => state.buildings.find((b) => b.x === x && b.y === y) ?? null;
 export const terrainAt = (state, x, y) => TERRAIN[state.tiles[idx(x, y)]];
+/** The HQ a player holds (its position never changes while the match is on). */
+export const hqOf = (state, player) => state.buildings.find((b) => b.type === 'hq' && b.owner === player) ?? hqPositions(state.size ?? DEFAULT_SIZE)[player];
+export const unitCapOf = (state) => state.unitCap ?? UNIT_CAP;
 
 export function incomeFor(state, player) {
   return state.buildings.filter((b) => b.owner === player).length * INCOME_PER_BUILDING;
@@ -202,7 +231,7 @@ export function canRecruit(state, x, y, unitType) {
   const b = buildingAt(state, x, y);
   if (!b || b.owner !== player || unitAt(state, x, y)) return false;
   if (state.funds[player] < spec.cost) return false;
-  return state.units.filter((u) => u.owner === player).length < UNIT_CAP;
+  return state.units.filter((u) => u.owner === player).length < unitCapOf(state);
 }
 
 /** Tiles a player currently sees, as a Set of tile indexes. */
@@ -221,9 +250,17 @@ export function visibleTiles(state, player) {
   return seen;
 }
 
+/** Friendly units next to `unit` it may join: same type, and at least one of the two is damaged. */
+export function mergeTargets(state, unit) {
+  if (unit.done) return [];
+  return state.units.filter((t) => t.id !== unit.id && t.owner === unit.owner && t.type === unit.type &&
+    manhattan(t, unit) === 1 && (t.hp < MAX_HP || unit.hp < MAX_HP));
+}
+
 function cloneState(state) {
   return {
     ...state,
+    stats: (state.stats ?? newStats()).map((s) => ({ ...s })),
     units: state.units.map((u) => ({ ...u })),
     buildings: state.buildings.map((b) => ({ ...b })),
     funds: [...state.funds],
@@ -250,6 +287,7 @@ function ownActiveUnit(s, id) {
 /** Returns the state after `action`. Throws on an illegal action. Never mutates `state`. */
 export function applyAction(state, action) {
   if (state.winner !== null) throw new Error('the game is over');
+  useBoard(state);
   const s = cloneState(state);
   const player = s.current;
 
@@ -276,6 +314,10 @@ export function applyAction(state, action) {
       u.hp -= counter;
       u.moved = true;
       u.done = true;
+      for (const dead of s.units.filter((x) => x.hp <= 0)) {
+        s.stats[dead.owner].lost++;
+        s.stats[1 - dead.owner].kills++;
+      }
       s.units = s.units.filter((x) => x.hp > 0);
       resetAbandonedCaptures(s);
       for (const p of [1 - player, player]) {
@@ -291,10 +333,20 @@ export function applyAction(state, action) {
       if (b.capture <= 0) {
         b.owner = player;
         b.capture = CAPTURE_POINTS;
+        s.stats[player].captured++;
         if (b.type === 'hq') s.winner = player;
       }
       u.moved = true;
       u.done = true;
+      break;
+    }
+    case 'merge': {
+      const u = ownActiveUnit(s, action.unitId);
+      const target = mergeTargets(s, u).find((t) => t.id === action.targetId);
+      if (!target) throw new Error('cannot join that unit');
+      target.hp = Math.min(MAX_HP, target.hp + u.hp);
+      s.units = s.units.filter((x) => x.id !== u.id);
+      resetAbandonedCaptures(s);
       break;
     }
     case 'wait': {
@@ -306,6 +358,7 @@ export function applyAction(state, action) {
     case 'recruit': {
       if (!canRecruit(s, action.x, action.y, action.unitType)) throw new Error('cannot recruit that here');
       s.funds[player] -= UNITS[action.unitType].cost;
+      s.stats[player].built++;
       s.units.push({ id: s.nextId++, type: action.unitType, owner: player, x: action.x, y: action.y, hp: MAX_HP, moved: true, done: true });
       break;
     }
@@ -317,6 +370,12 @@ export function applyAction(state, action) {
       s.current = 1 - player;
       if (s.current === 0) s.day++;
       s.funds[s.current] += incomeFor(s, s.current);
+      // Units resting on a building their side owns are repaired.
+      for (const u of s.units) {
+        if (u.owner !== s.current || u.hp >= MAX_HP) continue;
+        const b = buildingAt(s, u.x, u.y);
+        if (b && b.owner === u.owner) u.hp = Math.min(MAX_HP, u.hp + REPAIR_HP);
+      }
       break;
     }
     default:
@@ -328,6 +387,7 @@ export function applyAction(state, action) {
 /** Every action the current player may take. Empty once the game is over. */
 export function legalActions(state) {
   if (state.winner !== null) return [];
+  useBoard(state);
   const player = state.current;
   const actions = [];
   for (const u of state.units) {
@@ -340,6 +400,7 @@ export function legalActions(state) {
     }
     for (const t of attackTargets(state, u)) actions.push({ type: 'attack', unitId: u.id, targetId: t.id });
     if (canCapture(state, u)) actions.push({ type: 'capture', unitId: u.id });
+    for (const t of mergeTargets(state, u)) actions.push({ type: 'merge', unitId: u.id, targetId: t.id });
     actions.push({ type: 'wait', unitId: u.id });
   }
   for (const b of state.buildings) {

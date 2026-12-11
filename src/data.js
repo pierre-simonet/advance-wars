@@ -1,6 +1,19 @@
-export const SIZE = 12;
+// The board is square. SIZE is the side of the board in play: it follows the
+// match being played (see useBoard in logic.js), so every module that imports
+// it sees the current value.
+export let SIZE = 12;
+export const DEFAULT_SIZE = 12;
+export const BOARD_SIZES = { small: 10, medium: 12, large: 16 };
+export function setBoardSize(n) {
+  SIZE = n;
+}
+
 export const MAX_HP = 10;
 export const UNIT_CAP = 8;
+export const UNIT_CAP_LARGE = 12;
+export const unitCapFor = (size) => (size >= BOARD_SIZES.large ? UNIT_CAP_LARGE : UNIT_CAP);
+export const REPAIR_HP = 2; // healed at the start of your turn on a building you own
+export const THEMES = ['summer', 'autumn', 'winter'];
 export const CAPTURE_POINTS = 20;
 export const INCOME_PER_BUILDING = 100;
 export const BUILDING_VISION = 2;
@@ -10,6 +23,7 @@ const NO = Infinity;
 /** Move cost per movement class, and defense for a unit standing on the tile. */
 export const TERRAIN = {
   road: { name: 'Road', foot: 1, wheeled: 1, defense: 0 },
+  bridge: { name: 'Bridge', foot: 1, wheeled: 1, defense: 0 },
   plains: { name: 'Plains', foot: 1, wheeled: 2, defense: 1 },
   forest: { name: 'Forest', foot: 2, wheeled: 3, defense: 2 },
   mountain: { name: 'Mountain', foot: 3, wheeled: NO, defense: 3 },
@@ -35,7 +49,8 @@ export const BASE_DAMAGE = {
   artillery: { infantry: 8, scout: 7, tank: 6, artillery: 7 },
 };
 
-export const HQ_POS = [{ x: 10, y: 10 }, { x: 1, y: 1 }];
+/** Where the generator puts the HQs: Blue near the bottom corner, Red near the top. */
+export const hqPositions = (size) => [{ x: size - 2, y: size - 2 }, { x: 1, y: 1 }];
 
 /** Starting units as offsets from the Blue HQ. Red's are mirrored. */
 export const START_UNITS = [

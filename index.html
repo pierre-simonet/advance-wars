@@ -34,10 +34,13 @@
       <div id="cmd-menu" class="pop" hidden></div>
       <div id="forecast" class="pop" hidden></div>
       <div id="banner" hidden><span id="banner-text"></span></div>
+      <button id="recap" class="card" type="button" hidden></button>
+      <div id="battle" hidden><canvas id="battle-canvas"></canvas></div>
     </main>
 
     <footer>
       <div id="hint"></div>
+      <button id="btn-next" type="button" aria-label="Select the next unit that has not acted">Next unit</button>
       <button id="btn-end" class="primary" type="button">End turn</button>
     </footer>
 
@@ -58,6 +61,15 @@
       <div id="title-art" aria-hidden="true"></div>
       <p class="muted">Capture the enemy HQ or destroy every enemy unit.</p>
       <button id="btn-continue" class="primary wide" type="button" hidden>Continue match</button>
+      <div class="segmented" id="start-tabs">
+        <button id="tab-skirmish" type="button" class="on">Skirmish</button>
+        <button id="tab-campaign" type="button">Campaign</button>
+      </div>
+      <div id="pane-campaign" class="pane" hidden>
+        <p class="muted">Five missions. Each one teaches one idea.</p>
+        <div id="mission-list"></div>
+      </div>
+      <div id="pane-skirmish" class="pane">
       <div class="field">
         <span class="label">Opponent</span>
         <div class="segmented">
@@ -74,6 +86,14 @@
         </div>
       </div>
       <div class="field">
+        <span class="label">Map size</span>
+        <div class="segmented">
+          <button id="size-small" type="button">Small</button>
+          <button id="size-medium" type="button" class="on">Medium</button>
+          <button id="size-large" type="button">Large</button>
+        </div>
+      </div>
+      <div class="field">
         <label class="label" for="seed">Map seed</label>
         <div class="row">
           <input id="seed" type="number" inputmode="numeric" min="1" max="999999">
@@ -82,6 +102,8 @@
       </div>
       <label class="check"><input id="fog" type="checkbox"> Fog of war</label>
       <button id="btn-new" class="primary wide" type="button">New match</button>
+      </div>
+      <label class="check"><input id="opt-battle" type="checkbox" checked> Battle close-ups</label>
       <button id="btn-howto" class="wide" type="button">How to play</button>
     </div>
   </div>
@@ -98,8 +120,19 @@
     <div class="panel">
       <h1 id="end-title"></h1>
       <p id="end-detail" class="muted"></p>
-      <button id="btn-again" class="primary wide" type="button">New match</button>
+      <div id="end-stats"></div>
+      <button id="btn-next-mission" class="primary wide" type="button" hidden>Next mission</button>
+      <button id="btn-again" class="wide" type="button">Back to the menu</button>
       <button id="btn-view" class="wide" type="button">View the map</button>
+    </div>
+  </div>
+
+  <div id="overlay-brief" class="overlay" hidden>
+    <div class="panel">
+      <p id="brief-kicker" class="muted"></p>
+      <h1 id="brief-title"></h1>
+      <div id="brief-body"></div>
+      <button id="btn-brief" class="primary wide" type="button">Start</button>
     </div>
   </div>
 

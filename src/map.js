@@ -1,35 +1,36 @@
-import { SIZE, TERRAIN, HQ_POS, CAPTURE_POINTS } from './data.js';
+import { TERRAIN, CAPTURE_POINTS, DEFAULT_SIZE, hqPositions } from './data.js';
 import { mulberry32 } from './rng.js';
 
 const DIRS = [[1, 0], [-1, 0], [0, 1], [0, -1]];
-const at = (x, y) => y * SIZE + x;
-const inside = (x, y) => x >= 0 && y >= 0 && x < SIZE && y < SIZE;
 
 /**
- * Builds a 12x12 map from a seed. Every write is mirrored through the centre,
- * so the result is symmetric under a 180-degree rotation.
+ * Builds a square map from a seed. Every write is mirrored through the centre,
+ * so the result is symmetric under a 180-degree rotation. `size` must be even.
  */
-export function generateMap(seed) {
+export function generateMap(seed, size = DEFAULT_SIZE) {
   const rnd = mulberry32(seed);
   for (let attempt = 0; attempt < 50; attempt++) {
-    const tiles = buildTiles(rnd);
-    if (tiles && allBuildingsReachable(tiles)) return { tiles, buildings: listBuildings(tiles) };
+    const tiles = buildTiles(rnd, size);
+    if (tiles && allBuildingsReachable(tiles, size)) return { tiles, buildings: listBuildings(tiles, size) };
   }
   // Practically unreachable: plain map with the fixed buildings only.
-  return { tiles: buildTiles(rnd, true), buildings: listBuildings(buildTiles(mulberry32(seed), true)) };
+  const plain = buildTiles(mulberry32(seed), size, true);
+  return { tiles: plain, buildings: listBuildings(plain, size) };
 }
 
-function buildTiles(rnd, plain = false) {
-  const tiles = new Array(SIZE * SIZE).fill('plains');
+function buildTiles(rnd, size, plain = false) {
+  const at = (x, y) => y * size + x;
+  const inside = (x, y) => x >= 0 && y >= 0 && x < size && y < size;
+  const tiles = new Array(size * size).fill('plains');
   const int = (n) => Math.floor(rnd() * n);
   const set = (x, y, type) => {
     tiles[at(x, y)] = type;
-    tiles[at(SIZE - 1 - x, SIZE - 1 - y)] = type;
+    tiles[at(size - 1 - x, size - 1 - y)] = type;
   };
   const blobs = (type, count, length) => {
     for (let b = 0; b < count; b++) {
-      let x = int(SIZE);
-      let y = int(SIZE);
+      let x = int(size);
+      let y = int(size);
       for (let i = 0; i < length; i++) {
         set(x, y, type);
         const [dx, dy] = DIRS[int(4)];
@@ -41,11 +42,12 @@ function buildTiles(rnd, plain = false) {
     }
   };
 
-  const hq = HQ_POS[0];
+  const hq = hqPositions(size)[0];
+  const scale = (size * size) / (DEFAULT_SIZE * DEFAULT_SIZE);
   if (!plain) {
-    blobs('forest', 4, 3);
-    blobs('mountain', 3, 2);
-    blobs('water', 2, 4);
+    blobs('forest', Math.round(4 * scale), 3);
+    blobs('mountain', Math.round(3 * scale), 2);
+    blobs('water', Math.max(1, Math.round(2 * scale)), 4);
   }
 
   // Clear ground around each HQ.
@@ -54,23 +56,26 @@ function buildTiles(rnd, plain = false) {
   }
 
   // Road: a random staircase from the Blue HQ to the centre, mirrored for Red.
-  // The two halves meet in a 2x2 square at the centre.
+  // The two halves meet in a 2x2 square at the centre. Over water it is a bridge.
+  const pave = (x, y) => set(x, y, tiles[at(x, y)] === 'water' ? 'bridge' : 'road');
+  const mid = size / 2;
   let x = hq.x;
   let y = hq.y;
-  while (x > 6 || y > 6) {
-    if (x > 6 && (y <= 6 || rnd() < 0.5)) x--;
+  while (x > mid || y > mid) {
+    if (x > mid && (y <= mid || rnd() < 0.5)) x--;
     else y--;
-    set(x, y, 'road');
+    pave(x, y);
   }
-  set(6, 5, 'road');
+  pave(mid, mid - 1);
 
   if (!plain) {
     // Two cities near the HQ.
     const near = [];
-    for (let cy = 0; cy < SIZE; cy++) {
-      for (let cx = 0; cx < SIZE; cx++) {
+    for (let cy = 0; cy < size; cy++) {
+      for (let cx = 0; cx < size; cx++) {
         const d = Math.abs(cx - hq.x) + Math.abs(cy - hq.y);
-        if (d >= 3 && d <= 4 && tiles[at(cx, cy)] !== 'road') near.push([cx, cy]);
+        const t = tiles[at(cx, cy)];
+        if (d >= 3 && d <= 4 && t !== 'road' && t !== 'bridge') near.push([cx, cy]);
       }
     }
     const first = near[int(near.length)];
@@ -80,42 +85,53 @@ function buildTiles(rnd, plain = false) {
     set(first[0], first[1], 'city');
     set(second[0], second[1], 'city');
 
-    // One contested city on the centre line (x + y = 11), mirrored to a second.
-    const cx = 1 + int(4);
-    set(cx, SIZE - 1 - cx, 'city');
+    // One contested city on the centre line (x + y = size - 1), mirrored to a second.
+    const paved = (px) => tiles[at(px, size - 1 - px)] === 'road' || tiles[at(px, size - 1 - px)] === 'bridge';
+    let cx = 1 + int(size / 3);
+    while (cx > 1 && paved(cx)) cx--; // never on the road (cannot happen at the default size)
+    set(cx, size - 1 - cx, 'city');
+    // Large maps get a second contested pair, closer to the middle.
+    if (size > DEFAULT_SIZE) {
+      let cx2 = cx + 2 + int(2);
+      while (cx2 > cx && paved(cx2)) cx2--;
+      if (cx2 > cx) set(cx2, size - 1 - cx2, 'city');
+    }
   }
 
   set(hq.x, hq.y, 'hq');
   return tiles;
 }
 
-function listBuildings(tiles) {
+function listBuildings(tiles, size) {
+  const [blue] = hqPositions(size);
   const buildings = [];
-  for (let y = 0; y < SIZE; y++) {
-    for (let x = 0; x < SIZE; x++) {
-      const type = tiles[at(x, y)];
+  for (let y = 0; y < size; y++) {
+    for (let x = 0; x < size; x++) {
+      const type = tiles[y * size + x];
       if (type !== 'hq' && type !== 'city') continue;
       let owner = null;
-      if (type === 'hq') owner = x === HQ_POS[0].x && y === HQ_POS[0].y ? 0 : 1;
+      if (type === 'hq') owner = x === blue.x && y === blue.y ? 0 : 1;
       buildings.push({ type, owner, x, y, capture: CAPTURE_POINTS });
     }
   }
   return buildings;
 }
 
-function allBuildingsReachable(tiles) {
-  const start = at(HQ_POS[0].x, HQ_POS[0].y);
+/** True if every city and HQ can be walked to from the Blue HQ. Exported for scenario checks. */
+export function allBuildingsReachable(tiles, size) {
+  const start = tiles.indexOf('hq');
+  if (start < 0) return false;
   const seen = new Set([start]);
   const queue = [start];
   while (queue.length) {
     const cur = queue.pop();
-    const cx = cur % SIZE;
-    const cy = Math.floor(cur / SIZE);
+    const cx = cur % size;
+    const cy = Math.floor(cur / size);
     for (const [dx, dy] of DIRS) {
       const nx = cx + dx;
       const ny = cy + dy;
-      if (!inside(nx, ny)) continue;
-      const n = at(nx, ny);
+      if (nx < 0 || ny < 0 || nx >= size || ny >= size) continue;
+      const n = ny * size + nx;
       if (seen.has(n) || !Number.isFinite(TERRAIN[tiles[n]].foot)) continue;
       seen.add(n);
       queue.push(n);
