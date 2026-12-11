@@ -1,0 +1,78 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+  <meta name="theme-color" content="#161b24">
+  <title>Iso Tactics</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <div id="app">
+    <header>
+      <span id="dot"></span>
+      <strong id="who">Blue</strong>
+      <span id="day" class="muted"></span>
+      <span id="funds"></span>
+      <span class="spacer"></span>
+      <button id="btn-fit" class="small" type="button">Fit</button>
+      <button id="btn-menu" class="small" type="button">Menu</button>
+    </header>
+
+    <main id="stage">
+      <canvas id="board"></canvas>
+    </main>
+
+    <footer>
+      <div id="context"></div>
+      <div id="bottom">
+        <div id="info"></div>
+        <button id="btn-end" class="primary" type="button">End turn</button>
+      </div>
+    </footer>
+  </div>
+
+  <div id="overlay-start" class="overlay">
+    <div class="panel">
+      <h1>Iso Tactics</h1>
+      <p class="muted">Capture the enemy HQ or destroy every enemy unit.</p>
+      <button id="btn-continue" class="primary wide" type="button" hidden>Continue match</button>
+      <div class="field">
+        <span class="label">Opponent</span>
+        <div class="segmented">
+          <button id="mode-ai" type="button" class="on">vs AI</button>
+          <button id="mode-hotseat" type="button">Hot-seat</button>
+        </div>
+      </div>
+      <div class="field">
+        <label class="label" for="seed">Map seed</label>
+        <div class="row">
+          <input id="seed" type="number" inputmode="numeric" min="1" max="999999">
+          <button id="btn-random" type="button">Random</button>
+        </div>
+      </div>
+      <label class="check"><input id="fog" type="checkbox"> Fog of war</label>
+      <button id="btn-new" class="wide" type="button">New match</button>
+    </div>
+  </div>
+
+  <div id="overlay-pass" class="overlay solid" hidden>
+    <div class="panel">
+      <h1 id="pass-title"></h1>
+      <p class="muted">Pass the device, then continue.</p>
+      <button id="btn-pass" class="primary wide" type="button">Start turn</button>
+    </div>
+  </div>
+
+  <div id="overlay-end" class="overlay" hidden>
+    <div class="panel">
+      <h1 id="end-title"></h1>
+      <p id="end-detail" class="muted"></p>
+      <button id="btn-again" class="primary wide" type="button">New match</button>
+      <button id="btn-view" class="wide" type="button">View the map</button>
+    </div>
+  </div>
+
+  <script type="module" src="src/main.js"></script>
+</body>
+</html>
