@@ -274,30 +274,45 @@ function plate(ctx, x, y, text, bg, fg) {
   ctx.fillText(text, x, y + 0.5);
 }
 
+// On the board a unit is drawn smaller than its artwork, so neighbours on
+// adjacent tiles do not pile up. Panels and the close-up use the full size.
+const BOARD_SCALE = { infantry: 0.86, scout: 0.8, tank: 0.8, artillery: 0.8 };
+
 /**
- * opts: { facing: 1|-1 front, 2|-2 back (see facing.js), time, done, capturing, alpha, hop, dx, dy, bob }
+ * opts: { facing: 1|-1 front, 2|-2 back (see facing.js), time, done, alpha, hop, dx, dy, bob, shadow, scale }
  * `cx, cy` is the tile centre; the unit stands a little in front of it.
+ * Health and capture markers are separate (drawUnitBadges) so they can go on top of every unit.
  */
 export function drawUnit(ctx, u, cx, cy, opts = {}) {
-  const { facing = 1, time = 0, done = false, capturing = false, alpha = 1, hop = 0, dx = 0, dy = 0, bob = true, shadow = true } = opts;
+  const { facing = 1, time = 0, done = false, alpha = 1, hop = 0, dx = 0, dy = 0, bob = true, shadow = true, scale = 1 } = opts;
+  const k = (BOARD_SCALE[u.type] ?? 0.82) * scale;
   const gx = cx + dx;
-  const gy = cy + 5 + dy;
+  const gy = cy + 7 + dy;
   const lift = hop + (bob && !done ? (Math.sin(time / 260 + u.id * 1.9) > 0 ? 1.2 : 0) : 0);
 
   if (shadow) {
     ctx.fillStyle = `rgba(0,0,0,${0.3 * alpha})`;
     ctx.beginPath();
-    ctx.ellipse(gx, gy, 14 - Math.min(6, hop * 0.3), 5 - Math.min(2, hop * 0.1), 0, 0, Math.PI * 2);
+    ctx.ellipse(gx, gy, (14 - Math.min(6, hop * 0.3)) * k, (5 - Math.min(2, hop * 0.1)) * k, 0, 0, Math.PI * 2);
     ctx.fill();
   }
 
-  blit(ctx, unitSprite(u.type, u.owner, done, isBack(facing)), gx, gy - lift, alpha, isFlipped(facing));
+  ctx.save();
+  ctx.translate(gx, gy - lift);
+  ctx.scale(k, k);
+  ctx.imageSmoothingQuality = 'high';
+  blit(ctx, unitSprite(u.type, u.owner, done, isBack(facing)), 0, 0, alpha, isFlipped(facing));
+  ctx.restore();
+}
 
-  if (alpha < 0.99) return;
-  if (u.hp < MAX_HP) plate(ctx, gx + 13, gy - 3, String(Math.max(0, u.hp)), '#12161d', '#ffffff');
+/** Health plate and capture flag for the unit on the tile centred at (cx, cy), at the tile's lower corners. */
+export function drawUnitBadges(ctx, u, cx, cy, capturing) {
+  if (u.hp < MAX_HP) plate(ctx, cx + 15, cy + 8, String(Math.max(0, u.hp)), '#12161d', '#ffffff');
   if (capturing) {
-    line(ctx, gx - 15, gy + 1, gx - 15, gy - 10, INK, 1.4);
-    poly(ctx, [[gx - 15, gy - 10], [gx - 8.5, gy - 7.8], [gx - 15, gy - 5.6]], '#ffd34d', INK, 0.9);
+    const fx = cx - 17;
+    const fy = cy + 12;
+    line(ctx, fx, fy, fx, fy - 11, INK, 1.4);
+    poly(ctx, [[fx, fy - 11], [fx + 6.5, fy - 8.8], [fx, fy - 6.6]], '#ffd34d', INK, 0.9);
   }
 }
 

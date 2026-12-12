@@ -11,7 +11,7 @@ import { SIZE, UNITS, CAPTURE_POINTS } from '../data.js';
 import { TILE_W, TILE_H, gridToScreen } from '../iso.js';
 import { drawBackdrop, drawGroundLayer, drawWaterGlints, drawFeature, hasFeature, diamond } from './terrain.js';
 import { drawBuilding } from './buildings.js';
-import { drawUnit } from './units.js';
+import { drawUnit, drawUnitBadges } from './units.js';
 import { drawEffect, label } from './effects.js';
 
 const HW = TILE_W / 2;
@@ -19,7 +19,8 @@ const HH = TILE_H / 2;
 // On a building tile the building sits toward the back and the unit toward
 // the front, so neither hides the other.
 const BUILDING_SHIFT = { x: 6, y: -6 };
-const UNIT_SHIFT = { x: -10, y: 4 };
+const UNIT_SHIFT = { x: -12, y: 6 };
+const ON_BUILDING_SCALE = 0.9; // a unit standing on a building is drawn a little smaller
 const XRAY = 0.5; // a unit hidden behind tall scenery is redrawn over it at this opacity
 
 // Tile edges as [dx, dy, ax, ay, bx, by]: the neighbour across the edge and the edge's ends.
@@ -222,6 +223,7 @@ export function render(ctx, view) {
   items.sort((p, q) => p.depth - q.depth);
 
   const marksToDraw = [];
+  const badges = [];
   const paintUnit = (it, alpha) => {
     const { u, o } = it;
     const { x: cx, y: cy } = gridToScreen(it.x, it.y);
@@ -240,21 +242,25 @@ export function render(ctx, view) {
     const shift = { x: UNIT_SHIFT.x * w, y: UNIT_SHIFT.y * w };
     if (it.ghost) {
       const onBuilding = buildings.has(Math.round(it.y) * SIZE + Math.round(it.x));
-      drawUnit(ctx, u, cx + (onBuilding ? UNIT_SHIFT.x : 0), cy + (onBuilding ? UNIT_SHIFT.y : 0), { facing: view.facing.get(u.id) ?? (u.owner === 0 ? 1 : -1), time, alpha: 0.55, bob: false, shadow: false });
+      drawUnit(ctx, u, cx + (onBuilding ? UNIT_SHIFT.x : 0), cy + (onBuilding ? UNIT_SHIFT.y : 0), { facing: view.facing.get(u.id) ?? (u.owner === 0 ? 1 : -1), time, alpha: 0.55, bob: false, shadow: false, scale: onBuilding ? ON_BUILDING_SCALE : 1 });
       return [cx, cy];
     }
     drawUnit(ctx, u, cx + shift.x, cy + shift.y, {
       facing: view.facing.get(u.id) ?? (u.owner === 0 ? 1 : -1),
       time,
       done: u.done && !o,
-      capturing: !o && !!b && b.capture < CAPTURE_POINTS && b.owner !== u.owner && UNITS[u.type].captures,
       alpha: (o?.alpha ?? 1) * alpha,
       hop: o?.hop ?? 0,
       dx: o?.dx ?? 0,
       dy: o?.dy ?? 0,
       bob: !o,
       shadow: alpha === 1,
+      scale: 1 - (1 - ON_BUILDING_SCALE) * w,
     });
+    if (alpha === 1 && (o?.alpha ?? 1) >= 0.99) {
+      const capturing = !o && !!b && b.capture < CAPTURE_POINTS && b.owner !== u.owner && UNITS[u.type].captures;
+      badges.push([u, cx + shift.x + (o?.dx ?? 0), cy + shift.y + (o?.dy ?? 0), capturing]);
+    }
     return [cx, cy];
   };
   for (const it of items) {
@@ -269,6 +275,9 @@ export function render(ctx, view) {
     else drawBuilding(ctx, it.b, cx + BUILDING_SHIFT.x, cy + BUILDING_SHIFT.y, time, 1, it.dim);
     if (it.behind) paintUnit(it.behind, XRAY);
   }
+
+  // Health and capture markers go on top of every unit, so a neighbour never hides one.
+  for (const [u, bx, by, capturing] of badges) drawUnitBadges(ctx, u, bx, by, capturing);
 
   for (const [i, cx, cy] of marksToDraw) {
     crosshair(ctx, cx, cy, time);
