@@ -17,6 +17,7 @@ import { render } from './render/scene.js';
 import { FACTION, FACTION_NAME } from './render/palette.js';
 import { unitIcon, warmUnitSprites } from './render/units.js';
 import { $, el } from './ui/dom.js';
+import { blockGhostClicks } from './ui/ghostclick.js';
 import { createCamera } from './ui/camera.js';
 import { createSound } from './ui/audio.js';
 import { createRunner } from './ui/anim.js';
@@ -73,6 +74,7 @@ const ui = {
   newDifficulty: 'normal',
 };
 
+blockGhostClicks(canvas); // a tap on the board must not press a panel that opens under the finger
 const sound = createSound();
 const camera = createCamera(canvas, stage, {
   onTap,
