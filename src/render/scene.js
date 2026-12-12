@@ -3,7 +3,7 @@
 // view: { state, cam:{zoom,x,y}, dpr, width, height (CSS px), time, viewer,
 //         visible: Set|null, selectedId, moveZone: Set|null, reachZone: Set|null,
 //         targets: Map<idx,{damage}>, marks: Set<idx>, cursor: idx|null,
-//         pathPreview: idx[]|null, facing: Map<id,1|-1>,
+//         pathPreview: idx[]|null, facing: Map<id,1|-1|2|-2>,
 //         overrides: Map<id,{x,y,hop,dx,dy,alpha}>, hiddenIds: Set<id>,
 //         effects: [], shake: {x,y}, still: bool (no ambient motion) }
 

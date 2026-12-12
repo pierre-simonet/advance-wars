@@ -6,8 +6,9 @@ const cache = new Map();
 /**
  * A sprite `w` x `h` world pixels whose origin (0,0) sits at (ox, oy) inside it.
  * `tint`, if given, is painted over the opaque pixels (used for dimmed variants).
+ * `outline`, if given, wraps the whole silhouette in an ink line that many world pixels wide.
  */
-export function sprite(key, w, h, ox, oy, draw, tint = null) {
+export function sprite(key, w, h, ox, oy, draw, tint = null, outline = 0, ink = '#1a2030') {
   let s = cache.get(key);
   if (s) return s;
   const c = document.createElement('canvas');
@@ -17,6 +18,21 @@ export function sprite(key, w, h, ox, oy, draw, tint = null) {
   g.scale(SCALE, SCALE);
   g.translate(ox, oy);
   draw(g);
+  if (outline > 0) {
+    const art = document.createElement('canvas');
+    art.width = c.width;
+    art.height = c.height;
+    art.getContext('2d').drawImage(c, 0, 0);
+    g.setTransform(1, 0, 0, 1, 0, 0);
+    g.clearRect(0, 0, c.width, c.height);
+    const r = outline * SCALE;
+    for (let i = 0; i < 16; i++) g.drawImage(art, Math.cos((i * Math.PI) / 8) * r, Math.sin((i * Math.PI) / 8) * r);
+    g.globalCompositeOperation = 'source-in';
+    g.fillStyle = ink;
+    g.fillRect(0, 0, c.width, c.height);
+    g.globalCompositeOperation = 'source-over';
+    g.drawImage(art, 0, 0);
+  }
   if (tint) {
     g.setTransform(1, 0, 0, 1, 0, 0);
     g.globalCompositeOperation = 'source-atop';

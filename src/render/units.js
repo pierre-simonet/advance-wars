@@ -1,143 +1,261 @@
-// Unit sprites, drawn in code facing right and mirrored for the other facing.
-// Origin (0,0) is the point where the unit touches the ground.
+// Unit sprites, drawn in code. Each unit has a front view (heading down-right)
+// and a back view (heading up-right); both are mirrored for the left headings.
+// Soldiers are drawn as figures; vehicles are small box models in the same
+// three-quarter view as the board. Origin (0,0) is the point on the ground.
 
 import { MAX_HP } from '../data.js';
-import { INK, FACTION, FACTION_DARK, FACTION_LIGHT, poly, rrect, disc, line } from './palette.js';
+import { isBack, isFlipped } from '../facing.js';
+import { INK, FACTION, FACTION_DARK, FACTION_LIGHT, shade, poly, rrect, disc, line } from './palette.js';
 import { sprite, blit, toIcon } from './sprite.js';
 
 const DONE_TINT = 'rgba(70,76,92,0.5)';
 const SKIN = '#f3c9a2';
 const STEEL = '#2c313d';
+const STEEL_MID = '#454c5c';
 const STEEL_LIGHT = '#7d8696';
+const PACK = '#6b7a45';
+const OUTLINE = 0.9;
 
-function infantryArt(g, c, dark, light) {
-  // legs and boots
-  rrect(g, -5, -10, 4.4, 9, 1, dark);
-  rrect(g, 0.8, -10, 4.4, 9, 1, dark);
-  rrect(g, -6, -2.6, 6.4, 3, 1.2, STEEL);
-  rrect(g, 0.6, -2.6, 6.6, 3, 1.2, STEEL);
-  // pack
-  rrect(g, -9.5, -20, 4.5, 9, 1.5, '#66763f');
-  // torso
-  rrect(g, -6.5, -21, 13, 12, 3.2, c);
-  line(g, -5.5, -12.2, 5.5, -12.2, dark, 1.6, 'butt');
-  line(g, -4.5, -19, -4.5, -14, light, 1.2);
-  // rifle and hands
-  line(g, -3, -13.5, 12.5, -21.5, INK, 3.4);
-  line(g, -3, -13.5, 12.5, -21.5, '#5a4630', 1.6);
-  line(g, 6, -18.2, 12.5, -21.5, STEEL_LIGHT, 1.4);
-  disc(g, 3.6, -16.4, 1.9, SKIN, INK, 0.9);
-  disc(g, -1.6, -14, 1.9, SKIN, INK, 0.9);
-  // head and helmet
-  disc(g, 0.6, -25, 4.6, SKIN);
-  g.fillStyle = INK;
-  g.fillRect(2.4, -25.4, 1.3, 1.6);
+function helmet(g, fill, brim, rim) {
   g.beginPath();
-  g.arc(0.4, -26, 5.6, Math.PI, 0);
-  g.lineTo(7.4, -25.4);
-  g.lineTo(-5.6, -25.4);
+  g.arc(0.4, -26.4, 7.8, Math.PI, 0);
+  g.lineTo(brim, rim);
+  g.lineTo(-7.4, rim);
   g.closePath();
-  g.fillStyle = dark;
+  g.fillStyle = fill;
   g.fill();
   g.strokeStyle = INK;
   g.lineWidth = 1.2;
   g.stroke();
-  line(g, -3.4, -29.4, 0.6, -30.6, light, 1.1);
 }
 
-function wheel(g, x, y, r) {
-  disc(g, x, y, r, STEEL);
-  disc(g, x, y, r * 0.42, STEEL_LIGHT, null);
-}
-
-function scoutArt(g, c, dark, light) {
-  // roll bar and gun
-  line(g, -9, -13, -9, -22, INK, 2.6);
-  line(g, -9, -22, -1, -22, INK, 2.6);
-  line(g, -9, -13, -9, -22, STEEL_LIGHT, 1.2);
-  line(g, -9, -22, -1, -22, STEEL_LIGHT, 1.2);
-  line(g, -8, -23, 3, -26, INK, 2.8);
-  line(g, -8, -23, 3, -26, STEEL, 1.4);
-  // driver
-  disc(g, -3, -18.5, 3.6, SKIN);
+function helmetShine(g, light) {
   g.beginPath();
-  g.arc(-3.2, -19.4, 4.4, Math.PI, 0);
-  g.closePath();
-  g.fillStyle = dark;
-  g.fill();
-  g.strokeStyle = INK;
-  g.lineWidth = 1.1;
+  g.arc(0.4, -26.4, 5.6, Math.PI * 1.15, Math.PI * 1.5);
+  g.strokeStyle = light;
+  g.lineWidth = 1.6;
+  g.lineCap = 'round';
   g.stroke();
-  // windshield
-  poly(g, [[4, -13.5], [6.5, -21], [8.4, -21], [7.4, -13.5]], '#bfe4ff');
-  // spare wheel
-  wheel(g, -16, -11.5, 3.4);
-  // body
-  poly(g, [[-15.5, -6], [-15.5, -12], [-13.5, -14.5], [6, -14.5], [15, -12.5], [16.5, -9.5], [16.5, -6]], c);
-  line(g, -13, -13, 5.5, -13, light, 1.3);
-  line(g, -14.5, -8.2, 16, -8.2, dark, 1.8, 'butt');
-  disc(g, 15, -10.6, 1.3, '#ffe27a', INK, 0.7);
-  rrect(g, -7, -12, 6, 3.6, 0.8, dark, INK, 0.8);
-  // wheels
-  wheel(g, -9, -4.4, 4.9);
-  wheel(g, 9.5, -4.4, 4.9);
 }
 
-function tankArt(g, c, dark, light) {
-  // tracks
-  rrect(g, -17, -9.5, 34, 9.8, 4.9, STEEL);
-  for (const x of [-11.5, -4, 3.5, 11]) disc(g, x, -4.6, 2.5, STEEL_LIGHT, INK, 0.8);
-  // hull
-  poly(g, [[-16, -9.5], [-13.5, -16], [11.5, -16], [17, -9.5]], c);
-  line(g, -12.5, -14.5, 10.5, -14.5, light, 1.3);
-  disc(g, -8.5, -12.4, 1.7, '#ffffff', INK, 0.7);
-  // barrel
-  rrect(g, 5, -22.4, 15.5, 3.6, 1, dark);
-  rrect(g, 19, -23.3, 3.6, 5.4, 1.2, STEEL);
-  // turret
-  rrect(g, -9.5, -24.5, 16.5, 9.2, 3.4, c);
-  line(g, -7, -22.6, 4, -22.6, light, 1.3);
-  rrect(g, -5.5, -26.6, 6.5, 2.8, 1.1, dark, INK, 1);
-  line(g, -7.5, -24.5, -7.5, -31, INK, 1.1);
+function legs(g, dark) {
+  rrect(g, -6.5, -3.6, 6.6, 3.8, 1.6, STEEL);
+  rrect(g, 0.8, -3.6, 7, 3.8, 1.6, STEEL);
+  rrect(g, -5.4, -9, 4.6, 6.4, 1.2, dark);
+  rrect(g, 1.2, -9, 4.6, 6.4, 1.2, dark);
 }
 
-function artilleryArt(g, c, dark, light) {
-  // trail
-  line(g, -3, -6, -17, -1.2, INK, 4.2);
-  line(g, -3, -6, -17, -1.2, STEEL_LIGHT, 2);
-  // barrel
-  line(g, -3, -14, 18, -27, INK, 6.4);
-  line(g, -3, -14, 18, -27, dark, 4);
-  line(g, -1, -15.8, 15, -25.8, light, 1);
-  line(g, 15.5, -25.4, 19.5, -27.9, INK, 8);
-  line(g, 16, -25.7, 19, -27.6, STEEL, 5.4);
-  // breech
-  rrect(g, -9.5, -17.5, 8, 6.5, 1.6, STEEL);
-  // shield
-  poly(g, [[-4.5, -8.5], [-2.5, -22.5], [3.6, -22.5], [6.5, -8.5]], c);
-  line(g, -1.4, -20.4, -2.6, -10.5, light, 1.2);
-  // wheel
-  disc(g, 2.5, -6.4, 6.6, STEEL);
-  g.strokeStyle = STEEL_LIGHT;
-  g.lineWidth = 1;
-  for (let i = 0; i < 4; i++) {
-    const a = (i * Math.PI) / 4;
+function infantryFront(g, c, dark, light) {
+  legs(g, dark);
+  rrect(g, -11, -18.5, 5.5, 9, 2, PACK);
+  rrect(g, -7, -19, 14, 11.5, 4, c);
+  line(g, -6.2, -9.8, 6.2, -9.8, dark, 2, 'butt');
+  line(g, -4.6, -16.4, -4.6, -12.6, light, 1.6);
+  // rifle and hands
+  line(g, -5, -11.5, 14, -19.5, INK, 4.2);
+  line(g, -5, -11.5, 14, -19.5, '#7a5a36', 2.2);
+  line(g, 6.5, -16.4, 14, -19.5, STEEL_LIGHT, 2);
+  disc(g, 4, -15.2, 2.3, SKIN, INK, 1);
+  disc(g, -2.6, -12.4, 2.3, SKIN, INK, 1);
+  // head
+  disc(g, 1, -25, 6.6, SKIN);
+  rrect(g, 4.3, -26.2, 1.7, 2.9, 0.8, INK, null);
+  disc(g, 5.4, -22.4, 1.2, '#f0a58a', null);
+  helmet(g, c, 10.6, -25.4);
+  line(g, -6.6, -27, 8.4, -27, dark, 1.8, 'butt');
+  helmetShine(g, light);
+}
+
+function infantryBack(g, c, dark, light) {
+  // the rifle is carried in front, so only its end shows past the shoulder
+  line(g, 3, -13, 13.5, -23.5, INK, 4.2);
+  line(g, 3, -13, 13.5, -23.5, '#7a5a36', 2.2);
+  line(g, 8.5, -18.5, 13.5, -23.5, STEEL_LIGHT, 2);
+  legs(g, dark);
+  rrect(g, -7, -19, 14, 11.5, 4, c);
+  line(g, -6.2, -9.8, 6.2, -9.8, dark, 2, 'butt');
+  disc(g, 6.4, -14.6, 2.2, SKIN, INK, 1);
+  // pack
+  rrect(g, -5.4, -19.4, 10, 9, 2.2, PACK);
+  line(g, -3.4, -15.6, 2.6, -15.6, shade(PACK, -0.3), 1.2);
+  rrect(g, -3.6, -21.6, 6.4, 3, 1.4, shade(PACK, 0.2));
+  // head, seen from behind
+  disc(g, 1, -25, 6.6, SKIN);
+  helmet(g, c, 8.4, -23);
+  line(g, -6.6, -24.6, 7.6, -24.6, dark, 1.8, 'butt');
+  helmetShine(g, light);
+}
+
+/**
+ * Drawing tools for a box model. Model axes: f = forward, s = sideways, z = up.
+ * From the front the model heads down-right; from the back it heads up-right.
+ * Either way the faces that show are the top, the +s side, and the front (front
+ * view) or the rear (back view).
+ */
+function rig(g, back) {
+  const CY = -6;
+  const V = back
+    ? (f, s, z) => [s + f, CY + (s - f) / 2 - z]
+    : (f, s, z) => [f - s, CY + (f + s) / 2 - z];
+  const seg = (p, q, color, width) => line(g, p[0], p[1], q[0], q[1], color, width);
+  const pipe = (p, q, color, width) => {
+    seg(p, q, INK, width + 2.4);
+    seg(p, q, color, width);
+  };
+  const quad = (pts, fill) => poly(g, pts, fill, INK, 1);
+  const box = (f0, f1, s0, s1, z0, z1, col) => {
+    const side = [V(f0, s1, z0), V(f1, s1, z0), V(f1, s1, z1), V(f0, s1, z1)];
+    if (back) {
+      quad(side, shade(col, -0.32));
+      quad([V(f0, s0, z0), V(f0, s1, z0), V(f0, s1, z1), V(f0, s0, z1)], col);
+    } else {
+      quad([V(f1, s0, z0), V(f1, s1, z0), V(f1, s1, z1), V(f1, s0, z1)], shade(col, -0.32));
+      quad(side, col);
+    }
+    quad([V(f0, s0, z1), V(f1, s0, z1), V(f1, s1, z1), V(f0, s1, z1)], shade(col, 0.3));
+  };
+  // A wheel standing upright; `slope` is how its plane leans on screen.
+  const round = (p, r, slope, hub = STEEL_LIGHT) => {
+    g.save();
+    g.translate(p[0], p[1]);
+    g.transform(1, slope, 0, 1, 0, 0);
+    disc(g, 0, 0, r, STEEL, INK, 1);
+    disc(g, 0, 0, r * 0.45, hub, null);
+    g.restore();
+  };
+  const wheel = (f, s, z, r) => round(V(f, s, z), r, back ? -0.5 : 0.5);
+  const dot = (p, r, fill) => disc(g, p[0], p[1], r, fill, INK, 0.7);
+  return { V, seg, pipe, quad, box, round, wheel, dot };
+}
+
+function scoutArt(g, c, dark, light, back) {
+  const { V, seg, quad, box, round, wheel, dot } = rig(g, back);
+  const windshield = () => quad([V(4, -5.5, 8.5), V(4, 5.5, 8.5), V(4, 5.5, 15), V(4, -5.5, 15)], 'rgba(191,228,255,0.85)');
+  const driver = () => {
+    const h = V(0, 0, 13.5);
+    disc(g, h[0], h[1], 3.6, SKIN);
     g.beginPath();
-    g.moveTo(2.5 - Math.cos(a) * 4.8, -6.4 - Math.sin(a) * 4.8);
-    g.lineTo(2.5 + Math.cos(a) * 4.8, -6.4 + Math.sin(a) * 4.8);
+    g.arc(h[0] - 0.2, h[1] - 0.8, 4.3, Math.PI, 0);
+    if (back) {
+      g.lineTo(h[0] + 4.1, h[1] + 1.4);
+      g.lineTo(h[0] - 4.5, h[1] + 1.4);
+    }
+    g.closePath();
+    g.fillStyle = dark;
+    g.fill();
+    g.strokeStyle = INK;
+    g.lineWidth = 1;
     g.stroke();
+  };
+  const rollBar = () => {
+    const pts = [V(-4, -5.5, 8.5), V(-4, -5.5, 17), V(-4, 5.5, 17), V(-4, 5.5, 8.5)];
+    for (let i = 0; i < 3; i++) seg(pts[i], pts[i + 1], INK, 2.4);
+    seg(pts[1], pts[2], STEEL_LIGHT, 1);
+  };
+  if (!back) wheel(7, -6, 3.6, 4);
+  box(-11, 11, -6, 6, 3, 8.5, c);
+  seg(V(-9, 6, 6.8), V(9, 6, 6.8), light, 1.2);
+  if (back) {
+    windshield();
+    driver();
+    box(-11, -4, -6, 6, 8.5, 11.5, dark);
+    rollBar();
+    round(V(-11, 0, 8), 3.6, 0.5, STEEL_MID);
+    dot(V(-11, -4.6, 5.2), 1.2, '#ff6b5e');
+    dot(V(-11, 4.6, 5.2), 1.2, '#ff6b5e');
+  } else {
+    box(-11, -4, -6, 6, 8.5, 11.5, dark);
+    rollBar();
+    driver();
+    windshield();
+    dot(V(11, -3.4, 6), 1.4, '#ffe27a');
+    dot(V(11, 3.4, 6), 1.4, '#ffe27a');
   }
-  disc(g, 2.5, -6.4, 1.8, STEEL_LIGHT, INK, 0.7);
+  wheel(-6.5, 6, 3.6, 4.4);
+  wheel(6.5, 6, 3.6, 4.4);
 }
 
-const ART = { infantry: infantryArt, scout: scoutArt, tank: tankArt, artillery: artilleryArt };
+function tankArt(g, c, dark, light, back) {
+  const { V, seg, pipe, box, dot } = rig(g, back);
+  const barrel = () => {
+    pipe(V(5, 0, 14), V(19, 0, 15), dark, 3);
+    seg(V(17.8, 0, 14.9), V(19.6, 0, 15), INK, 6.8);
+    seg(V(18.1, 0, 14.9), V(19.3, 0, 15), STEEL, 4.4);
+  };
+  box(-12, 12, -8.5, -4.5, 0, 5.5, STEEL_MID);
+  box(-12, 12, 4.5, 8.5, 0, 5.5, STEEL_MID);
+  for (const f of [-8.5, -3, 2.5, 8]) dot(V(f, 8.5, 2.6), 1.7, STEEL_LIGHT);
+  box(-11, 11, -8.5, 8.5, 5.5, 10.5, c);
+  seg(V(-9, 8.5, 9), V(9, 8.5, 9), light, 1.2);
+  if (back) barrel();
+  box(-6, 5, -5, 5, 10.5, 17, c);
+  if (!back) barrel();
+  const hatch = V(-0.5, 0, 17);
+  g.save();
+  g.translate(hatch[0], hatch[1]);
+  g.scale(1, 0.5);
+  disc(g, 0, 0, 3.2, dark, INK, 1);
+  g.restore();
+  dot(V(-1, 5, 13.6), 1.7, '#ffffff');
+  seg(V(-5, -4, 17), V(-5, -4, 25), INK, 1.1);
+}
 
-function unitSprite(type, owner, done) {
+function artilleryArt(g, c, dark, light, back) {
+  const { V, seg, pipe, quad, box, wheel } = rig(g, back);
+  const trail = () => {
+    for (const s of [-6, 6]) {
+      seg(V(-3, 0, 3), V(-16, s, 0), INK, 4);
+      seg(V(-3, 0, 3), V(-16, s, 0), STEEL_LIGHT, 2);
+    }
+  };
+  const barrel = () => {
+    // seen from the front the barrel is foreshortened, so it is drawn longer there
+    const [f, z] = back ? [10, 27] : [15, 31];
+    const at = (t) => V(2 + (f - 2) * t, 0, 14.5 + (z - 14.5) * t);
+    pipe(at(0), at(1), c, 4.2);
+    seg(at(0.14), at(0.78), light, 1.1);
+    seg(at(0.9), at(1.04), INK, 7.6);
+    seg(at(0.92), at(1.02), STEEL, 5);
+  };
+  const shield = () => {
+    quad([V(2, -5.5, 7), V(2, 5.5, 7), V(2, 5.5, 19), V(2, -5.5, 19)], back ? dark : c);
+    if (!back) seg(V(2, 4, 17.4), V(2, 4, 8.8), light, 1.4);
+  };
+  const body = () => {
+    box(-7, 2, -4.5, 4.5, 3, 9.5, STEEL_MID);
+    pipe(V(-6, 0, 9.5), V(2, 0, 14.5), STEEL, 4.4);
+  };
+  if (back) {
+    wheel(-1, -9.5, 5.6, 5.6);
+    barrel();
+    shield();
+    body();
+    trail();
+  } else {
+    trail();
+    wheel(-1, -9.5, 5.6, 5.6);
+    body();
+    shield();
+    barrel();
+  }
+  wheel(-1, 9.5, 5.6, 6);
+}
+
+const ART = {
+  infantry: (g, c, dark, light, back) => (back ? infantryBack : infantryFront)(g, c, dark, light),
+  scout: scoutArt,
+  tank: tankArt,
+  artillery: artilleryArt,
+};
+
+function unitSprite(type, owner, done, back = false) {
   return sprite(
-    `u:${type}:${owner}:${done ? 1 : 0}`,
-    52, 44, 26, 38,
-    (g) => ART[type](g, FACTION[owner], FACTION_DARK[owner], FACTION_LIGHT[owner]),
+    `u:${type}:${owner}:${done ? 1 : 0}:${back ? 1 : 0}`,
+    60, 56, 30, 48,
+    (g) => ART[type](g, FACTION[owner], FACTION_DARK[owner], FACTION_LIGHT[owner], back),
     done ? DONE_TINT : null,
+    OUTLINE,
+    INK,
   );
 }
 
@@ -157,7 +275,7 @@ function plate(ctx, x, y, text, bg, fg) {
 }
 
 /**
- * opts: { facing: 1|-1, time, done, capturing, alpha, hop, dx, dy, bob }
+ * opts: { facing: 1|-1 front, 2|-2 back (see facing.js), time, done, capturing, alpha, hop, dx, dy, bob }
  * `cx, cy` is the tile centre; the unit stands a little in front of it.
  */
 export function drawUnit(ctx, u, cx, cy, opts = {}) {
@@ -173,7 +291,7 @@ export function drawUnit(ctx, u, cx, cy, opts = {}) {
     ctx.fill();
   }
 
-  blit(ctx, unitSprite(u.type, u.owner, done), gx, gy - lift, alpha, facing < 0);
+  blit(ctx, unitSprite(u.type, u.owner, done, isBack(facing)), gx, gy - lift, alpha, isFlipped(facing));
 
   if (alpha < 0.99) return;
   if (u.hp < MAX_HP) plate(ctx, gx + 13, gy - 3, String(Math.max(0, u.hp)), '#12161d', '#ffffff');

@@ -4,6 +4,7 @@
 
 import { SIZE } from '../data.js';
 import { gridToScreen } from '../iso.js';
+import { facingFor } from '../facing.js';
 import { FACTION } from '../render/palette.js';
 import { playBattle } from './battle.js';
 
@@ -92,8 +93,8 @@ export function createRunner({ view, sound, reducedMotion, getState, onBanner, i
   };
 
   const face = (id, fromX, fromY, toX, toY) => {
-    const d = (toX - fromX) - (toY - fromY);
-    if (d !== 0) view.facing.set(id, d > 0 ? 1 : -1);
+    const prev = view.facing.get(id) ?? (getState().units.find((u) => u.id === id)?.owner === 0 ? 1 : -1);
+    view.facing.set(id, facingFor(prev, toX - fromX, toY - fromY));
   };
 
   async function move(step, showPath, g) {
