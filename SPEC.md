@@ -120,7 +120,11 @@ selected (not with fog of war on).
 
 Three levels, chosen on the start screen when playing vs AI and stored in the
 match (`options.difficulty`; a save without it plays as Normal). No level gets
-extra money. All levels ignore fog of war: they see the whole map.
+extra money. With fog of war on, every level plays on what its own side can
+see: an enemy unit outside the vision of its units and buildings does not exist
+for its planning, including the Hard level's look-ahead. Like a human player it
+always knows terrain and building ownership, and a hidden unit can still block
+its path.
 
 - **Normal** is a heuristic. For each unit it scores every tile it can reach
   together with the best action there: capturing (infantry), attacking when the
@@ -222,3 +226,20 @@ ones.
   unit shows the HP it got back.
 - **End of match.** Units recruited, destroyed and lost, and buildings
   captured, for both sides.
+
+## Units and buildings on the board
+
+- **Four views.** Each unit has a front and a back drawing, both mirrored for
+  the left headings. A unit heading up the board is seen from behind. A unit
+  that has not moved yet looks toward the enemy HQ; after that it keeps the
+  heading of its last move or attack.
+- **Two frames.** Each drawing has two frames (tracks and wheels rolling, a
+  soldier breathing). They alternate slowly while a unit waits and quickly
+  while it moves, and stop when animations are switched off or the unit has
+  finished its turn.
+- **Sizes.** On the board units are drawn smaller than their artwork and
+  buildings larger, so buildings stand over the units and neighbours do not
+  pile up. Health and capture markers are drawn above every unit.
+- **Losses and takeovers.** A destroyed unit goes up in a fireball with a
+  ground shockwave and debris. When a building changes hands it flashes, a
+  flag in the new owner's colour is run up over it and confetti falls.

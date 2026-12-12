@@ -25,3 +25,15 @@ test('helpers read the two parts of a facing', () => {
   assert.equal(isFlipped(-2), true);
   assert.equal(isFlipped(2), false);
 });
+
+test('a unit that has not moved looks toward the enemy HQ', async () => {
+  const { defaultFacing } = await import('../src/facing.js');
+  // Blue starts at the bottom of the board and looks up it, seen from behind
+  assert.equal(Math.abs(defaultFacing(0, { x: 10, y: 10 }, { x: 1, y: 1 })), 2);
+  // Red starts at the top and looks down it, seen from the front
+  assert.equal(Math.abs(defaultFacing(1, { x: 1, y: 1 }, { x: 10, y: 10 })), 1);
+  // off the diagonal the sideways part follows the target
+  assert.equal(defaultFacing(0, { x: 10, y: 4 }, { x: 1, y: 1 }), -2);
+  assert.equal(defaultFacing(1, { x: 1, y: 6 }, { x: 10, y: 10 }), 1);
+  assert.equal(defaultFacing(0, { x: 3, y: 3 }, null), 1);
+});

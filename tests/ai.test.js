@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createGame, applyAction, legalActions } from '../src/logic.js';
-import { aiNextAction } from '../src/ai.js';
+import { aiNextAction, evaluate } from '../src/ai.js';
 import { actionKey } from './helpers.js';
 
 const MAX_ACTIONS_PER_TURN = 60;
@@ -139,4 +139,60 @@ test('hard beats normal more often than it loses', () => {
     }
   }
   assert.ok(hard > normal, `hard ${hard}, normal ${normal}`);
+});
+
+// --- fog of war ---
+
+/** An open board: a Red tank at (5,5) and a Blue infantry four tiles away, outside the tank's vision of 3. */
+function fogDuel(fog, { hidden = true, scout = false } = {}) {
+  const s = createGame({ seed: 1, mode: 'ai', fog });
+  s.tiles = s.tiles.map(() => 'road');
+  s.buildings = [
+    { x: 10, y: 10, type: 'hq', owner: 0, capture: 20 },
+    { x: 1, y: 1, type: 'hq', owner: 1, capture: 20 },
+  ];
+  s.units = [{ id: 1, type: 'tank', owner: 1, x: 5, y: 5, hp: 10, moved: false, done: false }];
+  if (hidden) s.units.push({ id: 2, type: 'infantry', owner: 0, x: 5, y: 9, hp: 10, moved: true, done: true });
+  // a scout sees 5 tiles, enough to spot the infantry
+  if (scout) s.units.push({ id: 3, type: 'scout', owner: 1, x: 5, y: 4, hp: 10, moved: true, done: true });
+  s.current = 1;
+  return s;
+}
+
+const nextTo = (action, x, y) => action.type === 'move' && Math.abs(action.x - x) + Math.abs(action.y - y) === 1;
+
+test('without fog the AI drives at a unit in reach', () => {
+  assert.ok(nextTo(aiNextAction(fogDuel(false)), 5, 9));
+});
+
+test('with fog the AI plays as if a unit it cannot see were not there', () => {
+  const action = aiNextAction(fogDuel(true));
+  assert.deepEqual(action, aiNextAction(fogDuel(true, { hidden: false })));
+  assert.ok(!nextTo(action, 5, 9));
+});
+
+test('with fog the AI goes for a unit that one of its scouts has spotted', () => {
+  assert.ok(nextTo(aiNextAction(fogDuel(true, { scout: true })), 5, 9));
+});
+
+test('with fog a hard AI does not react to a hidden unit either', () => {
+  const hard = (st) => ({ ...st, options: { ...st.options, difficulty: 'hard' } });
+  assert.deepEqual(aiNextAction(hard(fogDuel(true))), aiNextAction(hard(fogDuel(true, { hidden: false }))));
+});
+
+test('with fog every level still plays only legal moves', () => {
+  for (const difficulty of ['easy', 'normal', 'hard']) {
+    let s = createGame({ seed: 7, mode: 'ai', fog: true, difficulty });
+    for (let turn = 0; turn < 24 && s.winner === null; turn++) s = playTurn(s);
+  }
+});
+
+test('under fog, wiping out the units in sight is not scored as a win', () => {
+  const s = fogDuel(false, { hidden: false }); // only Red units left on the board
+  const wiped = { ...s, winner: 1 };
+  assert.equal(evaluate(wiped, 1), 1e6); // full knowledge: it really is over
+  assert.ok(Math.abs(evaluate(wiped, 1, true)) < 1e5); // partial knowledge: more may be out there
+  assert.equal(evaluate({ ...s, winner: 0 }, 1, true), -1e6); // losing its own last unit is real
+  const tookHq = { ...wiped, buildings: wiped.buildings.map((b) => ({ ...b, owner: 1 })) };
+  assert.equal(evaluate(tookHq, 1, true), 1e6); // taking the HQ wins whatever is hidden
 });

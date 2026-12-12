@@ -12,6 +12,8 @@ import { TILE_W, TILE_H, gridToScreen } from '../iso.js';
 import { drawBackdrop, drawGroundLayer, drawWaterGlints, drawFeature, hasFeature, diamond } from './terrain.js';
 import { drawBuilding } from './buildings.js';
 import { drawUnit, drawUnitBadges } from './units.js';
+import { hqOf } from '../logic.js';
+import { defaultFacing } from '../facing.js';
 import { drawEffect, label } from './effects.js';
 
 const HW = TILE_W / 2;
@@ -217,11 +219,18 @@ export function render(ctx, view) {
     if (!b && !hasFeature(type)) continue;
     const x = i % SIZE;
     const y = Math.floor(i / SIZE);
-    const behind = x > 0 && y > 0 ? unitOn.get((y - 1) * SIZE + (x - 1)) : undefined;
+    // units on the three tiles behind can be partly covered by this one
+    const behind = [[1, 1], [1, 0], [0, 1]]
+      .filter(([dx, dy]) => x - dx >= 0 && y - dy >= 0)
+      .map(([dx, dy]) => unitOn.get((y - dy) * SIZE + (x - dx)))
+      .filter(Boolean);
     items.push({ depth: x + y + (b ? 0.2 : 0.1), kind: b ? 'building' : 'feature', b, type, x, y, behind, dim: !canSee(i) });
   }
   items.sort((p, q) => p.depth - q.depth);
 
+  const hqs = [hqOf(state, 0), hqOf(state, 1)];
+  // A unit that has not moved yet looks toward the enemy HQ.
+  const facingOf = (u) => view.facing.get(u.id) ?? defaultFacing(u.owner, u, hqs[1 - u.owner]);
   const marksToDraw = [];
   const badges = [];
   const paintUnit = (it, alpha) => {
@@ -242,11 +251,12 @@ export function render(ctx, view) {
     const shift = { x: UNIT_SHIFT.x * w, y: UNIT_SHIFT.y * w };
     if (it.ghost) {
       const onBuilding = buildings.has(Math.round(it.y) * SIZE + Math.round(it.x));
-      drawUnit(ctx, u, cx + (onBuilding ? UNIT_SHIFT.x : 0), cy + (onBuilding ? UNIT_SHIFT.y : 0), { facing: view.facing.get(u.id) ?? (u.owner === 0 ? 1 : -1), time, alpha: 0.55, bob: false, shadow: false, scale: onBuilding ? ON_BUILDING_SCALE : 1 });
+      drawUnit(ctx, u, cx + (onBuilding ? UNIT_SHIFT.x : 0), cy + (onBuilding ? UNIT_SHIFT.y : 0), { facing: facingOf(u), time, alpha: 0.55, bob: false, shadow: false, scale: onBuilding ? ON_BUILDING_SCALE : 1 });
       return [cx, cy];
     }
     drawUnit(ctx, u, cx + shift.x, cy + shift.y, {
-      facing: view.facing.get(u.id) ?? (u.owner === 0 ? 1 : -1),
+      facing: facingOf(u),
+      moving: !!o && o.x !== undefined,
       time,
       done: u.done && !o,
       alpha: (o?.alpha ?? 1) * alpha,
@@ -273,7 +283,7 @@ export function render(ctx, view) {
     const { x: cx, y: cy } = gridToScreen(it.x, it.y);
     if (it.kind === 'feature') drawFeature(ctx, it.type, it.x, it.y, cx, cy, 1, it.dim, state.theme);
     else drawBuilding(ctx, it.b, cx + BUILDING_SHIFT.x, cy + BUILDING_SHIFT.y, time, 1, it.dim);
-    if (it.behind) paintUnit(it.behind, XRAY);
+    for (const hidden of it.behind) paintUnit(hidden, XRAY);
   }
 
   // Health and capture markers go on top of every unit, so a neighbour never hides one.

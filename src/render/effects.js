@@ -28,6 +28,7 @@ export function drawEffect(ctx, e, now) {
   if (now < e.t0) return;
   const p = gridToScreen(e.x, e.y);
   const prev = ctx.globalAlpha;
+  ctx.save(); // effects set line caps, widths and colours; none of it may leak into the next draw
 
   switch (e.kind) {
     case 'text': {
@@ -80,6 +81,90 @@ export function drawEffect(ctx, e, now) {
       }
       break;
     }
+    case 'wreck': {
+      // A unit is destroyed: ground shockwave, fireball, flying debris, then smoke.
+      const cy = p.y - 10;
+      ctx.globalAlpha = Math.max(0, 1 - t * 1.6) * 0.8;
+      ctx.strokeStyle = '#fff4c2';
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.ellipse(p.x, p.y + 2, 10 + ease(t) * 34, 5 + ease(t) * 17, 0, 0, Math.PI * 2);
+      ctx.stroke();
+      for (let i = 0; i < 14; i++) {
+        const a = hash2(i, 7) * Math.PI * 2;
+        const sp = 8 + hash2(i, 3) * 24;
+        const px = p.x + Math.cos(a) * sp * ease(t);
+        const py = cy + Math.sin(a) * sp * 0.6 * ease(t) - t * 26;
+        const r = (6 + hash2(i, 11) * 8) * (t < 0.15 ? t / 0.15 : 1 + t * 0.5);
+        ctx.globalAlpha = Math.max(0, 1 - t) * 0.92;
+        ctx.fillStyle = t < 0.18 ? '#fff0b0' : t < 0.4 ? '#ff9a2e' : t < 0.55 ? '#c8532a' : '#4a4d57';
+        ctx.beginPath();
+        ctx.arc(px, py, r, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      for (let i = 0; i < 9; i++) {
+        const a = hash2(i, 21) * Math.PI * 2;
+        const sp = 22 + hash2(i, 5) * 26;
+        const px = p.x + Math.cos(a) * sp * t;
+        const py = cy + Math.sin(a) * sp * 0.5 * t - Math.sin(Math.min(1, t * 1.15) * Math.PI) * (20 + hash2(i, 9) * 18);
+        ctx.globalAlpha = Math.max(0, 1 - t * t);
+        ctx.fillStyle = i % 3 === 0 ? (e.color ?? '#2c313d') : '#2c313d';
+        ctx.save();
+        ctx.translate(px, py);
+        ctx.rotate(t * 9 + i);
+        ctx.fillRect(-2, -1.4, 4, 2.8);
+        ctx.restore();
+      }
+      break;
+    }
+    case 'takeover': {
+      // A building changes hands: white flash, a big flag run up, confetti.
+      const color = e.color ?? '#ffd34d';
+      ctx.globalAlpha = Math.max(0, 1 - t * 3.5) * 0.85;
+      ctx.fillStyle = '#ffffff';
+      ctx.beginPath();
+      ctx.ellipse(p.x + 4, p.y - 20, 26, 30, 0, 0, Math.PI * 2);
+      ctx.fill();
+      const fade = t > 0.8 ? 1 - (t - 0.8) / 0.2 : 1;
+      const rise = ease(Math.min(1, t / 0.35));
+      const top = p.y - 80;
+      const px = p.x + 4;
+      ctx.globalAlpha = fade;
+      ctx.strokeStyle = '#1a2030';
+      ctx.lineWidth = 2.4;
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      ctx.moveTo(px, p.y - 44);
+      ctx.lineTo(px, top - 16);
+      ctx.stroke();
+      const fy = p.y - 56 - rise * (p.y - 56 - (top - 15));
+      const wave = Math.sin(now / 90) * 1.8;
+      ctx.beginPath();
+      ctx.moveTo(px, fy);
+      ctx.quadraticCurveTo(px + 9, fy - 2 + wave, px + 18, fy + wave * 0.6);
+      ctx.lineTo(px + 18, fy + 11 + wave * 0.6);
+      ctx.quadraticCurveTo(px + 9, fy + 9 + wave, px, fy + 11);
+      ctx.closePath();
+      ctx.fillStyle = color;
+      ctx.fill();
+      ctx.strokeStyle = '#1a2030';
+      ctx.lineWidth = 1.4;
+      ctx.stroke();
+      for (let i = 0; i < 16; i++) {
+        const a = hash2(i, 31) * Math.PI * 2;
+        const sp = 14 + hash2(i, 13) * 30;
+        const cx2 = p.x + 4 + Math.cos(a) * sp * ease(t);
+        const cy2 = p.y - 44 + Math.sin(a) * sp * 0.5 * ease(t) + t * t * 46;
+        ctx.globalAlpha = Math.max(0, 1 - t * t) * 0.95;
+        ctx.fillStyle = i % 3 === 0 ? '#ffffff' : i % 3 === 1 ? color : '#ffd34d';
+        ctx.save();
+        ctx.translate(cx2, cy2);
+        ctx.rotate(t * 7 + i);
+        ctx.fillRect(-2, -1.2, 4, 2.4);
+        ctx.restore();
+      }
+      break;
+    }
     case 'shell': {
       const q = gridToScreen(e.tx, e.ty);
       const x = p.x + (q.x - p.x) * t;
@@ -122,5 +207,6 @@ export function drawEffect(ctx, e, now) {
     default:
       break;
   }
+  ctx.restore();
   ctx.globalAlpha = prev;
 }

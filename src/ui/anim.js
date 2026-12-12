@@ -4,7 +4,8 @@
 
 import { SIZE } from '../data.js';
 import { gridToScreen } from '../iso.js';
-import { facingFor } from '../facing.js';
+import { facingFor, defaultFacing } from '../facing.js';
+import { hqOf } from '../logic.js';
 import { FACTION } from '../render/palette.js';
 import { playBattle } from './battle.js';
 
@@ -93,7 +94,10 @@ export function createRunner({ view, sound, reducedMotion, getState, onBanner, i
   };
 
   const face = (id, fromX, fromY, toX, toY) => {
-    const prev = view.facing.get(id) ?? (getState().units.find((u) => u.id === id)?.owner === 0 ? 1 : -1);
+    // start from what the board is showing: a unit that has not moved looks at the enemy HQ
+    const st = getState();
+    const u = st.units.find((k) => k.id === id);
+    const prev = view.facing.get(id) ?? (u ? defaultFacing(u.owner, u, hqOf(st, 1 - u.owner)) : 1);
     view.facing.set(id, facingFor(prev, toX - fromX, toY - fromY));
   };
 
@@ -173,8 +177,9 @@ export function createRunner({ view, sound, reducedMotion, getState, onBanner, i
       shake(step.kills ? 6 : 3.5);
       if (step.kills) {
         view.hiddenIds.add(step.targetId);
-        fx({ kind: 'boom', x: to.x, y: to.y, dur: 520 });
-        await wait(quick ? 300 : 430);
+        const dead = getState().units.find((u) => u.id === step.targetId);
+        fx({ kind: 'wreck', x: to.x, y: to.y, dur: 900, color: dead ? FACTION[dead.owner] : undefined });
+        await wait(quick ? 420 : 560);
       } else {
         await tween(quick ? 140 : 240, (t) => {
           const k = reducedMotion ? 0 : Math.sin(t * Math.PI * 3) * (1 - t) * 3;
@@ -189,8 +194,12 @@ export function createRunner({ view, sound, reducedMotion, getState, onBanner, i
     if (!step.seen) return;
     sound.play(step.flips ? 'taken' : 'capture');
     fx({ kind: 'ring', x: step.x, y: step.y, color: step.flips ? FACTION[step.owner] : '#ffd34d', dur: 420 });
-    if (step.flips) fx({ kind: 'text', x: step.x, y: step.y, text: 'Captured!', color: FACTION[step.owner], dur: 1000 });
-    await wait(step.flips ? 420 : 260);
+    if (step.flips) {
+      fx({ kind: 'takeover', x: step.x, y: step.y, color: FACTION[step.owner], dur: 1300 });
+      fx({ kind: 'text', x: step.x, y: step.y, text: 'Captured!', color: FACTION[step.owner], dur: 1300 });
+      shake(3);
+    }
+    await wait(step.flips ? 700 : 260);
   }
 
   async function spawn(step) {

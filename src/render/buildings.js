@@ -5,6 +5,7 @@ import { INK, ownerColor, ownerDark, shade, poly, line } from './palette.js';
 import { sprite, blit } from './sprite.js';
 
 const DIM = 'rgba(14,18,28,0.5)';
+const SIZE_UP = 1.2; // buildings are drawn larger than their artwork so they stand over the units
 
 function isoBox(g, cx, cy, w, h, colL, colR, colTop) {
   poly(g, [[cx - w, cy], [cx, cy + w / 2], [cx, cy + w / 2 - h], [cx - w, cy - h]], colL);
@@ -85,13 +86,18 @@ function drawFlag(ctx, px, py, poleH, w, h, color, dark, time, drop) {
 /** `cx, cy` is the tile centre. `flash` 0..1 whitens the flag after a takeover. */
 export function drawBuilding(ctx, b, cx, cy, time, alpha = 1, dim = false) {
   const by = cy - 4; // sits toward the back of the tile so a unit fits in front
-  blit(ctx, buildingSprite(b.type, b.owner, dim), cx, by, alpha);
   const prev = ctx.globalAlpha;
-  ctx.globalAlpha = prev * alpha;
   const capture = dim ? CAPTURE_POINTS : b.capture; // no live progress on a tile the viewer cannot see
   const drop = 1 - capture / CAPTURE_POINTS;
-  if (b.type === 'hq') drawFlag(ctx, cx, by - 34, 15, 11, 7, ownerColor(b.owner), INK, time, drop);
-  else drawFlag(ctx, cx - 7, by - 22, 11, 7, 4.5, ownerColor(b.owner), INK, time, drop);
+  ctx.save();
+  ctx.translate(cx, by);
+  ctx.scale(SIZE_UP, SIZE_UP);
+  ctx.imageSmoothingQuality = 'high';
+  blit(ctx, buildingSprite(b.type, b.owner, dim), 0, 0, alpha);
+  ctx.globalAlpha = prev * alpha;
+  if (b.type === 'hq') drawFlag(ctx, 0, -34, 15, 11, 7, ownerColor(b.owner), INK, time, drop);
+  else drawFlag(ctx, -7, -22, 11, 7, 4.5, ownerColor(b.owner), INK, time, drop);
+  ctx.restore();
   ctx.globalAlpha = prev;
   if (capture < CAPTURE_POINTS) {
     const bw = 30;

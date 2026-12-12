@@ -15,7 +15,7 @@ import { unitFacts } from './help-content.js';
 import { saveGame, loadGame, clearGame, getPref, setPref } from './storage.js';
 import { render } from './render/scene.js';
 import { FACTION, FACTION_NAME } from './render/palette.js';
-import { unitIcon } from './render/units.js';
+import { unitIcon, warmUnitSprites } from './render/units.js';
 import { $, el } from './ui/dom.js';
 import { createCamera } from './ui/camera.js';
 import { createSound } from './ui/audio.js';
@@ -988,6 +988,7 @@ $('btn-pass').addEventListener('click', () => {
 
 schedule();
 initHelp();
+warmUnitSprites(); // in the background, after the first frame
 titleArt();
 $('opt-battle').checked = !!getPref('battle', true);
 $('btn-sound').classList.toggle('off', sound.muted);

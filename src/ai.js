@@ -6,12 +6,15 @@
 //   normal  the baseline: best-scored option, deterministic
 //   hard    looks one enemy turn ahead before committing each unit, finishes
 //           wounded units, guards its HQ and buys to counter.
-// No level gets extra money. Every level reads the whole state, fog included.
+// No level gets extra money. With fog of war on, every level plans on what its
+// own side can see: enemy units outside its vision are left out of the state
+// it reasons about. Terrain and building ownership are always known, as they
+// are for a human player.
 
 import { SIZE, TERRAIN, UNITS, CAPTURE_POINTS } from './data.js';
 import {
   DIRS, idx, inBounds, manhattan, movementRange, canAttack, previewAttack,
-  buildingAt, canRecruit, applyAction, useBoard, hqOf, unitCapOf,
+  buildingAt, canRecruit, applyAction, useBoard, hqOf, unitCapOf, visibleTiles,
 } from './logic.js';
 
 export const DIFFICULTIES = ['easy', 'normal', 'hard'];
@@ -29,8 +32,24 @@ export function aiNextAction(state, rnd = Math.random) {
   const pending = state.units
     .filter((u) => u.owner === player && !u.done)
     .sort((a, b) => ORDER[a.type] - ORDER[b.type] || a.id - b.id);
-  if (pending.length > 0) return planUnit(state, pending[0], level, rnd);
-  return planRecruit(state, level, rnd) ?? { type: 'endTurn' };
+  const known = knownState(state, player);
+  if (pending.length > 0) return planUnit(known, state, pending[0], level, rnd);
+  return planRecruit(known, level, rnd) ?? { type: 'endTurn' };
+}
+
+/**
+ * What `player` knows: the state itself without fog, otherwise a copy with the
+ * enemy units it cannot see removed. The copy has fog switched off so that
+ * looking ahead from it does not hide things a second time.
+ */
+function knownState(state, player) {
+  if (!state.options?.fog) return state;
+  const seen = visibleTiles(state, player);
+  return {
+    ...state,
+    units: state.units.filter((u) => u.owner === player || seen.has(idx(u.x, u.y))),
+    options: { ...state.options, fog: false },
+  };
 }
 
 /**
@@ -82,9 +101,18 @@ function objectives(state, unit) {
   return [...enemies, hqOf(state, 1 - unit.owner)];
 }
 
-/** Material, buildings and capture progress from `player`'s side. Hard only. */
-function evaluate(state, player) {
-  if (state.winner !== null) return state.winner === player ? 1e6 : -1e6;
+/**
+ * Material, buildings and capture progress from `player`'s side. Hard only.
+ * `partial` says the state holds only the enemy units `player` can see. Then
+ * having none of them left is not a win, since more may be out of sight; only
+ * taking the enemy HQ is.
+ */
+export function evaluate(state, player, partial = false) {
+  if (state.winner !== null) {
+    const tookHq = state.buildings.filter((b) => b.type === 'hq' && b.owner === player).length > 1;
+    if (state.winner !== player) return -1e6;
+    if (!partial || tookHq) return 1e6;
+  }
   let v = 0;
   for (const u of state.units) v += (u.owner === player ? 1 : -1) * UNITS[u.type].cost * (0.35 + 0.065 * u.hp);
   for (const b of state.buildings) {
@@ -112,15 +140,21 @@ function afterEnemyTurn(state) {
 
 const LOOKAHEAD = 5; // options per unit that get the one-turn lookahead
 
-function planUnit(state, unit, level, rnd) {
+/**
+ * `state` is what the player knows and is all the planning looks at. `real`
+ * is only used for where the unit can actually stop: a hidden enemy still
+ * blocks the way, as it does for a human player.
+ */
+function planUnit(state, real, unit, level, rnd) {
   const player = unit.owner;
+  const partial = state !== real;
   const spec = UNITS[unit.type];
   const hard = level === 'hard';
   const easy = level === 'easy';
   const enemies = state.units.filter((u) => u.owner !== player);
   const field = distanceField(state, spec.cls, objectives(state, unit));
   const here = idx(unit.x, unit.y);
-  const tiles = unit.moved ? [here] : [...movementRange(state, unit).stops].sort((a, b) => a - b);
+  const tiles = unit.moved ? [here] : [...movementRange(real, unit).stops].sort((a, b) => a - b);
   const myHq = hqOf(state, player);
   const counterWeight = hard ? 1 : 0.6;
 
@@ -192,7 +226,7 @@ function planUnit(state, unit, level, rnd) {
       let s = state;
       if (o.tile !== here) s = applyAction(s, { type: 'move', unitId: unit.id, x: o.tile % SIZE, y: Math.floor(o.tile / SIZE) });
       s = applyAction(s, o.action);
-      const value = evaluate(afterEnemyTurn(s), player) + o.progress * 1.2;
+      const value = evaluate(afterEnemyTurn(s), player, partial) + o.progress * 1.2;
       if (value > top) {
         top = value;
         best = o;

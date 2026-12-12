@@ -8,6 +8,12 @@
 export const isBack = (facing) => Math.abs(facing) === 2;
 export const isFlipped = (facing) => facing < 0;
 
+/** How a unit that has not moved yet stands: turned toward `target` (the enemy HQ). */
+export function defaultFacing(owner, unit, target) {
+  const base = owner === 0 ? 1 : -1;
+  return target ? facingFor(base, target.x - unit.x, target.y - unit.y) : base;
+}
+
 /**
  * The facing after a step of (dx, dy) board tiles, starting from `prev`.
  * On the isometric board +x runs down-right and +y runs down-left.

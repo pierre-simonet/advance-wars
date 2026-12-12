@@ -45,8 +45,13 @@ function legs(g, dark) {
   rrect(g, 1.2, -9, 4.6, 6.4, 1.2, dark);
 }
 
-function infantryFront(g, c, dark, light) {
+// Frame 1 of a soldier lifts everything above the legs a little: breathing
+// when idle, a step when walking.
+const BREATH = -0.9;
+
+function infantryFront(g, c, dark, light, frame) {
   legs(g, dark);
+  g.translate(0, frame ? BREATH : 0);
   rrect(g, -11, -18.5, 5.5, 9, 2, PACK);
   rrect(g, -7, -19, 14, 11.5, 4, c);
   line(g, -6.2, -9.8, 6.2, -9.8, dark, 2, 'butt');
@@ -66,12 +71,14 @@ function infantryFront(g, c, dark, light) {
   helmetShine(g, light);
 }
 
-function infantryBack(g, c, dark, light) {
+function infantryBack(g, c, dark, light, frame) {
+  const up = frame ? BREATH : 0;
   // the rifle is carried in front, so only its end shows past the shoulder
-  line(g, 3, -13, 13.5, -23.5, INK, 4.2);
-  line(g, 3, -13, 13.5, -23.5, '#7a5a36', 2.2);
-  line(g, 8.5, -18.5, 13.5, -23.5, STEEL_LIGHT, 2);
+  line(g, 3, -13 + up, 13.5, -23.5 + up, INK, 4.2);
+  line(g, 3, -13 + up, 13.5, -23.5 + up, '#7a5a36', 2.2);
+  line(g, 8.5, -18.5 + up, 13.5, -23.5 + up, STEEL_LIGHT, 2);
   legs(g, dark);
+  g.translate(0, up);
   rrect(g, -7, -19, 14, 11.5, 4, c);
   line(g, -6.2, -9.8, 6.2, -9.8, dark, 2, 'butt');
   disc(g, 6.4, -14.6, 2.2, SKIN, INK, 1);
@@ -92,7 +99,7 @@ function infantryBack(g, c, dark, light) {
  * Either way the faces that show are the top, the +s side, and the front (front
  * view) or the rear (back view).
  */
-function rig(g, back) {
+function rig(g, back, frame = 0) {
   const CY = -6;
   const V = back
     ? (f, s, z) => [s + f, CY + (s - f) / 2 - z]
@@ -121,6 +128,10 @@ function rig(g, back) {
     g.transform(1, slope, 0, 1, 0, 0);
     disc(g, 0, 0, r, STEEL, INK, 1);
     disc(g, 0, 0, r * 0.45, hub, null);
+    // one spoke, a quarter turn further on the second frame, so the wheel reads as rolling
+    const a = frame ? Math.PI * 0.75 : Math.PI * 0.25;
+    line(g, -Math.cos(a) * r * 0.78, -Math.sin(a) * r * 0.78, Math.cos(a) * r * 0.78, Math.sin(a) * r * 0.78, STEEL_MID, Math.max(0.8, r * 0.2));
+    disc(g, 0, 0, r * 0.2, hub, null);
     g.restore();
   };
   const wheel = (f, s, z, r) => round(V(f, s, z), r, back ? -0.5 : 0.5);
@@ -128,11 +139,11 @@ function rig(g, back) {
   return { V, seg, pipe, quad, box, round, wheel, dot };
 }
 
-function scoutArt(g, c, dark, light, back) {
-  const { V, seg, quad, box, round, wheel, dot } = rig(g, back);
+function scoutArt(g, c, dark, light, back, frame) {
+  const { V, seg, quad, box, round, wheel, dot } = rig(g, back, frame);
   const windshield = () => quad([V(4, -5.5, 8.5), V(4, 5.5, 8.5), V(4, 5.5, 15), V(4, -5.5, 15)], 'rgba(191,228,255,0.85)');
   const driver = () => {
-    const h = V(0, 0, 13.5);
+    const h = V(0, 0, frame ? 14.1 : 13.5); // the driver bounces with the engine
     disc(g, h[0], h[1], 3.6, SKIN);
     g.beginPath();
     g.arc(h[0] - 0.2, h[1] - 0.8, 4.3, Math.PI, 0);
@@ -175,8 +186,8 @@ function scoutArt(g, c, dark, light, back) {
   wheel(6.5, 6, 3.6, 4.4);
 }
 
-function tankArt(g, c, dark, light, back) {
-  const { V, seg, pipe, box, dot } = rig(g, back);
+function tankArt(g, c, dark, light, back, frame) {
+  const { V, seg, pipe, box, dot } = rig(g, back, frame);
   const barrel = () => {
     pipe(V(5, 0, 14), V(19, 0, 15), dark, 3);
     seg(V(17.8, 0, 14.9), V(19.6, 0, 15), INK, 6.8);
@@ -184,7 +195,10 @@ function tankArt(g, c, dark, light, back) {
   };
   box(-12, 12, -8.5, -4.5, 0, 5.5, STEEL_MID);
   box(-12, 12, 4.5, 8.5, 0, 5.5, STEEL_MID);
-  for (const f of [-8.5, -3, 2.5, 8]) dot(V(f, 8.5, 2.6), 1.7, STEEL_LIGHT);
+  // road wheels and tread marks shift half a step on the second frame: the tracks roll
+  const roll = frame ? 2.75 : 0;
+  for (const f of [-10.5, -5, 0.5, 6]) dot(V(f + roll, 8.5, 2.6), 1.7, STEEL_LIGHT);
+  for (const f of [-9.5, -4, 1.5, 7]) seg(V(f + roll, 8.5, 0.5), V(f + roll, 8.5, 1.5), STEEL, 0.9);
   box(-11, 11, -8.5, 8.5, 5.5, 10.5, c);
   seg(V(-9, 8.5, 9), V(9, 8.5, 9), light, 1.2);
   if (back) barrel();
@@ -197,11 +211,12 @@ function tankArt(g, c, dark, light, back) {
   disc(g, 0, 0, 3.2, dark, INK, 1);
   g.restore();
   dot(V(-1, 5, 13.6), 1.7, '#ffffff');
-  seg(V(-5, -4, 17), V(-5, -4, 25), INK, 1.1);
+  const tip = V(-5, -4, 25);
+  seg(V(-5, -4, 17), [tip[0] + (frame ? 1 : 0), tip[1]], INK, 1.1); // the aerial sways
 }
 
-function artilleryArt(g, c, dark, light, back) {
-  const { V, seg, pipe, quad, box, wheel } = rig(g, back);
+function artilleryArt(g, c, dark, light, back, frame) {
+  const { V, seg, pipe, quad, box, wheel } = rig(g, back, frame);
   const trail = () => {
     for (const s of [-6, 6]) {
       seg(V(-3, 0, 3), V(-16, s, 0), INK, 4);
@@ -210,7 +225,8 @@ function artilleryArt(g, c, dark, light, back) {
   };
   const barrel = () => {
     // seen from the front the barrel is foreshortened, so it is drawn longer there
-    const [f, z] = back ? [10, 27] : [15, 31];
+    const [f, z0] = back ? [10, 27] : [15, 31];
+    const z = z0 + (frame ? 1.2 : 0); // the crew keeps adjusting the elevation
     const at = (t) => V(2 + (f - 2) * t, 0, 14.5 + (z - 14.5) * t);
     pipe(at(0), at(1), c, 4.2);
     seg(at(0.14), at(0.78), light, 1.1);
@@ -242,21 +258,41 @@ function artilleryArt(g, c, dark, light, back) {
 }
 
 const ART = {
-  infantry: (g, c, dark, light, back) => (back ? infantryBack : infantryFront)(g, c, dark, light),
+  infantry: (g, c, dark, light, back, frame) => (back ? infantryBack : infantryFront)(g, c, dark, light, frame),
   scout: scoutArt,
   tank: tankArt,
   artillery: artilleryArt,
 };
 
-function unitSprite(type, owner, done, back = false) {
+function unitSprite(type, owner, done, back = false, frame = 0) {
   return sprite(
-    `u:${type}:${owner}:${done ? 1 : 0}:${back ? 1 : 0}`,
+    `u:${type}:${owner}:${done ? 1 : 0}:${back ? 1 : 0}:${frame}`,
     60, 56, 30, 48,
-    (g) => ART[type](g, FACTION[owner], FACTION_DARK[owner], FACTION_LIGHT[owner], back),
+    (g) => ART[type](g, FACTION[owner], FACTION_DARK[owner], FACTION_LIGHT[owner], back, frame),
     done ? DONE_TINT : null,
     OUTLINE,
     INK,
   );
+}
+
+/**
+ * Builds every unit drawing ahead of time, a few per tick, so the first time a
+ * view or frame is needed in play does not cost a visible pause.
+ */
+export function warmUnitSprites(later = (fn) => setTimeout(fn, 40)) {
+  const jobs = [];
+  for (const type of Object.keys(ART)) {
+    for (const owner of [0, 1]) {
+      for (const back of [false, true]) {
+        for (const frame of [0, 1]) jobs.push(() => unitSprite(type, owner, false, back, frame));
+      }
+    }
+  }
+  const step = () => {
+    for (let i = 0; i < 2 && jobs.length; i++) jobs.shift()();
+    if (jobs.length) later(step);
+  };
+  later(step);
 }
 
 function plate(ctx, x, y, text, bg, fg) {
@@ -279,16 +315,20 @@ function plate(ctx, x, y, text, bg, fg) {
 const BOARD_SCALE = { infantry: 0.86, scout: 0.8, tank: 0.8, artillery: 0.8 };
 
 /**
- * opts: { facing: 1|-1 front, 2|-2 back (see facing.js), time, done, alpha, hop, dx, dy, bob, shadow, scale }
+ * opts: { facing: 1|-1 front, 2|-2 back (see facing.js), time, done, alpha, hop, dx, dy, bob, moving, shadow, scale }
+ * Each unit has two frames: they alternate slowly while it idles (`bob`) and quickly while it moves.
  * `cx, cy` is the tile centre; the unit stands a little in front of it.
  * Health and capture markers are separate (drawUnitBadges) so they can go on top of every unit.
  */
 export function drawUnit(ctx, u, cx, cy, opts = {}) {
-  const { facing = 1, time = 0, done = false, alpha = 1, hop = 0, dx = 0, dy = 0, bob = true, shadow = true, scale = 1 } = opts;
+  const { facing = 1, time = 0, done = false, alpha = 1, hop = 0, dx = 0, dy = 0, bob = true, moving = false, shadow = true, scale = 1 } = opts;
   const k = (BOARD_SCALE[u.type] ?? 0.82) * scale;
   const gx = cx + dx;
   const gy = cy + 7 + dy;
-  const lift = hop + (bob && !done ? (Math.sin(time / 260 + u.id * 1.9) > 0 ? 1.2 : 0) : 0);
+  const lift = hop;
+  let frame = 0;
+  if (moving) frame = Math.floor(time / 110) % 2;
+  else if (bob && !done) frame = Math.sin(time / 300 + u.id * 1.9) > 0 ? 1 : 0;
 
   if (shadow) {
     ctx.fillStyle = `rgba(0,0,0,${0.3 * alpha})`;
@@ -301,7 +341,7 @@ export function drawUnit(ctx, u, cx, cy, opts = {}) {
   ctx.translate(gx, gy - lift);
   ctx.scale(k, k);
   ctx.imageSmoothingQuality = 'high';
-  blit(ctx, unitSprite(u.type, u.owner, done, isBack(facing)), 0, 0, alpha, isFlipped(facing));
+  blit(ctx, unitSprite(u.type, u.owner, done, isBack(facing), frame), 0, 0, alpha, isFlipped(facing));
   ctx.restore();
 }
 
