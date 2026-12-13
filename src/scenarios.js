@@ -5,7 +5,7 @@
 //   . plains   f forest   m mountain   w water   r road   b bridge
 //   c neutral city   B Blue city   R Red city   H Blue HQ   Q Red HQ
 
-import { CAPTURE_POINTS, MAX_HP, UNIT_CAP } from './data.js';
+import { CAPTURE_POINTS, MAX_HP, UNIT_CAP, hqPositions } from './data.js';
 import { emptyState, createGame } from './logic.js';
 
 const TILE = { '.': 'plains', f: 'forest', m: 'mountain', w: 'water', r: 'road', b: 'bridge', c: 'city', B: 'city', R: 'city', H: 'hq', Q: 'hq' };
@@ -132,13 +132,41 @@ export const MISSIONS = [
   },
 ];
 
+/**
+ * The army each side fields in a mission played on a generated map, as offsets
+ * from the Blue HQ. Red's is mirrored. A skirmish starts without units.
+ */
+const FIELD_ARMY = [
+  { type: 'infantry', dx: -1, dy: 0 },
+  { type: 'infantry', dx: 0, dy: -1 },
+  { type: 'scout', dx: -1, dy: -1 },
+  { type: 'tank', dx: -1, dy: 1 },
+  { type: 'artillery', dx: 1, dy: -1 },
+];
+
+function fieldArmies(size) {
+  const blueHq = hqPositions(size)[0];
+  const units = [];
+  for (const owner of [0, 1]) {
+    for (const { type, dx, dy } of FIELD_ARMY) {
+      const bx = blueHq.x + dx;
+      const by = blueHq.y + dy;
+      const x = owner === 0 ? bx : size - 1 - bx;
+      const y = owner === 0 ? by : size - 1 - by;
+      units.push({ id: units.length + 1, type, owner, x, y, hp: MAX_HP, moved: false, done: false });
+    }
+  }
+  return units;
+}
+
 /** The starting state of mission `index` (0-based). The player is always Blue. */
 export function createMission(index) {
   const m = MISSIONS[index];
   if (!m) throw new Error(`no mission ${index}`);
   if (m.seed !== undefined) {
     const s = createGame({ seed: m.seed, mode: 'ai', difficulty: m.difficulty });
-    return { ...s, options: { ...s.options, mission: index } };
+    const units = fieldArmies(s.size);
+    return { ...s, units, nextId: units.length + 1, options: { ...s.options, mission: index } };
   }
   const size = m.rows.length;
   const tiles = [];

@@ -51,12 +51,3 @@ export const BASE_DAMAGE = {
 
 /** Where the generator puts the HQs: Blue near the bottom corner, Red near the top. */
 export const hqPositions = (size) => [{ x: size - 2, y: size - 2 }, { x: 1, y: 1 }];
-
-/** Starting units as offsets from the Blue HQ. Red's are mirrored. */
-export const START_UNITS = [
-  { type: 'infantry', dx: -1, dy: 0 },
-  { type: 'infantry', dx: 0, dy: -1 },
-  { type: 'scout', dx: -1, dy: -1 },
-  { type: 'tank', dx: -1, dy: 1 },
-  { type: 'artillery', dx: 1, dy: -1 },
-];

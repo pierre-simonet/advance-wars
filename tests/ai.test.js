@@ -196,3 +196,42 @@ test('under fog, wiping out the units in sight is not scored as a win', () => {
   const tookHq = { ...wiped, buildings: wiped.buildings.map((b) => ({ ...b, owner: 1 })) };
   assert.equal(evaluate(tookHq, 1, true), 1e6); // taking the HQ wins whatever is hidden
 });
+
+// --- leaving the enemy HQ free for the infantry ---
+
+/** A Red tank and a Red infantry behind it on the road to the Blue HQ, whose defenders are away. */
+function hqApproach(difficulty) {
+  const s = createGame({ seed: 1, mode: 'ai', difficulty });
+  s.tiles = s.tiles.map(() => 'road');
+  s.buildings = [
+    { x: 10, y: 10, type: 'hq', owner: 0, capture: 20 },
+    { x: 1, y: 1, type: 'hq', owner: 1, capture: 20 },
+  ];
+  s.units = [
+    { id: 1, type: 'tank', owner: 1, x: 8, y: 10, hp: 10, moved: false, done: false },
+    { id: 2, type: 'infantry', owner: 1, x: 4, y: 10, hp: 10, moved: false, done: false },
+    { id: 3, type: 'tank', owner: 0, x: 0, y: 5, hp: 10, moved: false, done: false },
+  ];
+  s.nextId = 10;
+  s.funds = [0, 0];
+  s.current = 1;
+  return s;
+}
+
+test('a unit that cannot capture does not park on the enemy HQ', () => {
+  for (const difficulty of ['normal', 'hard']) {
+    const s = playTurn(hqApproach(difficulty));
+    const tank = s.units.find((u) => u.id === 1);
+    assert.notDeepEqual([tank.x, tank.y], [10, 10], `${difficulty}: the tank blocks its own infantry`);
+  }
+});
+
+test('the infantry then takes the HQ its tank left free', () => {
+  let s = hqApproach('normal');
+  for (let turn = 0; turn < 5 && s.winner === null; turn++) {
+    s = playTurn(s);
+    if (s.winner === null) s = applyAction(s, { type: 'endTurn' }); // Blue stays put
+  }
+  assert.equal(s.winner, 1);
+  assert.equal(s.buildings.find((b) => b.x === 10 && b.y === 10).owner, 1, 'won by taking the HQ');
+});

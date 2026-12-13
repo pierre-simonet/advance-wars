@@ -46,7 +46,8 @@ Every unit has 10 HP. At most 8 units per side (12 on a Large map).
 | Tank      | 400  | 6    | wheeled | 1     | 3      | Strong. |
 | Artillery | 350  | 5    | wheeled | 2-3   | 3      | Cannot fire after moving. Never counterattacks and is never countered at range. |
 
-Each side starts with 2 infantry, 1 scout, 1 tank and 1 artillery next to its HQ.
+A skirmish starts with no units on the board: each side recruits its own,
+starting from its HQ. Campaign missions start with the units of their scenario.
 
 ## Turn
 
@@ -107,14 +108,16 @@ selected (not with fog of war on).
 ## Economy
 
 - At the start of your turn you receive 100 for your HQ plus 100 for each city
-  you own. Blue starts the game with its first income (100).
+  you own. Blue starts the game with its first income (100), enough for one
+  infantry on day 1.
 - Recruit on an empty HQ or city you own. The new unit cannot act until your
   next turn.
 
 ## Winning
 
 - Capture the enemy HQ, or
-- destroy every enemy unit.
+- destroy the last enemy unit in an attack. A side that has not recruited yet
+  has not lost.
 
 ## AI
 
@@ -130,7 +133,8 @@ its path.
   together with the best action there: capturing (infantry), attacking when the
   damage trade is favourable, or else moving closer to an objective (buildings
   for infantry, enemy units and the enemy HQ for the others). Artillery prefers
-  tiles 2 to 3 away from an enemy. It then recruits (infantry up to 3, then
+  tiles 2 to 3 away from an enemy. A unit that cannot capture avoids resting on
+  a building its side does not own, so it does not block its own infantry. It then recruits (infantry up to 3, then
   tanks and one artillery) and ends its turn.
 - **Easy** scores the same way but about half the time settles for one of its
   next-best options, takes fights it should not, sometimes skips recruiting and
@@ -202,8 +206,9 @@ remembered on the device. Each has a hand-made map and a short briefing.
 | 4 | Big guns      | Artillery                        | 12x12 | Normal |
 | 5 | Final push    | Everything                       | 12x12 | Hard   |
 
-Mission 5 uses a generated map (seed 2024). The win conditions are the usual
-ones.
+Mission 5 uses a generated map (seed 2024) on which each side starts with
+2 infantry, 1 scout, 1 tank and 1 artillery next to its HQ. The win conditions
+are the usual ones.
 
 ## Interface additions
 

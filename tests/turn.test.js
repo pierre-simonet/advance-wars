@@ -153,9 +153,10 @@ test('every legal action applies without throwing', () => {
 
 test('a new game has the expected starting position and survives JSON', () => {
   const s = createGame({ seed: 42, mode: 'ai', fog: true });
-  assert.equal(s.units.length, 10);
-  assert.equal(s.units.filter((u) => u.owner === 0).length, 5);
+  assert.deepEqual(s.units, [], 'nobody starts with units: each side recruits its own');
+  assert.equal(s.nextId, 1);
   assert.deepEqual(s.funds, [100, 0]);
+  assert.deepEqual(legalActions(s), [{ type: 'recruit', x: 10, y: 10, unitType: 'infantry' }, { type: 'endTurn' }]);
   assert.equal(s.current, 0);
   assert.equal(s.winner, null);
   assert.deepEqual(s.options, { mode: 'ai', fog: true, difficulty: 'normal' });

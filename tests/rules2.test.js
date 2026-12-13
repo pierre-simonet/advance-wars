@@ -155,9 +155,20 @@ test('every mission is a valid, winnable starting position', () => {
       assert.ok(u.x >= 0 && u.y >= 0 && u.x < s.size && u.y < s.size, `${m.name}: unit off the map`);
       assert.ok(Number.isFinite(TERRAIN[s.tiles[u.y * s.size + u.x]][UNITS[u.type].cls]), `${m.name}: ${u.type} on impassable ground at ${key}`);
     }
-    assert.ok(s.units.some((u) => u.owner === 0) && s.units.some((u) => u.owner === 1), m.name);
+    for (const owner of [0, 1]) assert.ok(s.units.some((u) => u.owner === owner), `${m.name}: side ${owner} has no units`);
+    assert.equal(s.nextId, s.units.length + 1, m.name);
     assert.ok(m.brief.length >= 1 && m.teaches.length > 0);
   });
+});
+
+test('the last mission is a full battle: both sides field an army on the generated map', () => {
+  const s = createMission(4);
+  for (const owner of [0, 1]) {
+    const types = s.units.filter((u) => u.owner === owner).map((u) => u.type).sort();
+    assert.deepEqual(types, ['artillery', 'infantry', 'infantry', 'scout', 'tank']);
+  }
+  assert.deepEqual(s.units.map((u) => u.id), [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]);
+  assert.deepEqual(s.funds, [100, 0]);
 });
 
 test('the AI plays every mission legally from both sides', () => {

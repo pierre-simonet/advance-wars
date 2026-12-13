@@ -139,6 +139,7 @@ function afterEnemyTurn(state) {
 }
 
 const LOOKAHEAD = 5; // options per unit that get the one-turn lookahead
+const IN_THE_WAY = 200; // cost of resting on a building the unit cannot take
 
 /**
  * `state` is what the player knows and is all the planning looks at. `real`
@@ -167,10 +168,12 @@ function planUnit(state, real, unit, level, rnd) {
     const y = Math.floor(tile / SIZE);
     const virt = { ...unit, x, y, moved: unit.moved || tile !== here };
     const defense = TERRAIN[state.tiles[tile]].defense;
+    const b = buildingAt(state, x, y);
     progress = -field[tile] * 10 + defense * 3;
+    // A unit that cannot capture only gets in its own infantry's way there.
+    if (!spec.captures && b && b.owner !== player) progress -= IN_THE_WAY;
 
     // Capture.
-    const b = buildingAt(state, x, y);
     if (spec.captures && b && b.owner !== player) {
       consider(3000 + (b.type === 'hq' ? 2000 : 0) + (b.capture <= unit.hp ? 500 : 0) - b.capture, tile, { type: 'capture', unitId: unit.id });
     }
@@ -194,7 +197,7 @@ function planUnit(state, real, unit, level, rnd) {
     }
 
     // Reposition.
-    let score = -field[tile] * 10 + defense * 3;
+    let score = progress;
     if (spec.indirect) {
       let inRange = false;
       let adjacent = false;

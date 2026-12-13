@@ -16,7 +16,7 @@
 
 import {
   SIZE, DEFAULT_SIZE, MAX_HP, UNIT_CAP, CAPTURE_POINTS, INCOME_PER_BUILDING, BUILDING_VISION, REPAIR_HP,
-  TERRAIN, UNITS, UNIT_TYPES, BASE_DAMAGE, START_UNITS, THEMES,
+  TERRAIN, UNITS, UNIT_TYPES, BASE_DAMAGE, THEMES,
   setBoardSize, unitCapFor, hqPositions,
 } from './data.js';
 import { generateMap } from './map.js';
@@ -57,22 +57,11 @@ export function emptyState(overrides = {}) {
   };
 }
 
+/** A new skirmish. Nobody starts with units: each side recruits its own from its HQ. */
 export function createGame({ seed = 1, mode = 'hotseat', fog = false, difficulty = 'normal', size = DEFAULT_SIZE } = {}) {
   const { tiles, buildings } = generateMap(seed, size);
-  const blueHq = hqPositions(size)[0];
-  const units = [];
-  let nextId = 1;
-  for (const owner of [0, 1]) {
-    for (const { type, dx, dy } of START_UNITS) {
-      const bx = blueHq.x + dx;
-      const by = blueHq.y + dy;
-      const x = owner === 0 ? bx : size - 1 - bx;
-      const y = owner === 0 ? by : size - 1 - by;
-      units.push({ id: nextId++, type, owner, x, y, hp: MAX_HP, moved: false, done: false });
-    }
-  }
   const state = emptyState({
-    seed, size, tiles, buildings, units, nextId,
+    seed, size, tiles, buildings,
     unitCap: unitCapFor(size),
     theme: THEMES[seed % THEMES.length],
     options: { mode, fog, difficulty },
