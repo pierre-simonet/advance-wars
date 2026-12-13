@@ -2,6 +2,7 @@
 // x, y in grid coordinates (fractions allowed). Drawing changes nothing.
 
 import { gridToScreen } from '../iso.js';
+import { BUILDING_SPOT } from './buildings.js';
 import { hash2 } from './palette.js';
 
 export function label(ctx, text, x, y, fg, bg, size = 12) {
@@ -123,18 +124,18 @@ export function drawEffect(ctx, e, now) {
       ctx.globalAlpha = Math.max(0, 1 - t * 3.5) * 0.85;
       ctx.fillStyle = '#ffffff';
       ctx.beginPath();
-      ctx.ellipse(p.x + 4, p.y - 20, 26, 30, 0, 0, Math.PI * 2);
+      ctx.ellipse(p.x + BUILDING_SPOT.x, p.y + BUILDING_SPOT.y - 10, 26, 30, 0, 0, Math.PI * 2);
       ctx.fill();
       const fade = t > 0.8 ? 1 - (t - 0.8) / 0.2 : 1;
       const rise = ease(Math.min(1, t / 0.35));
       const top = p.y - 80;
-      const px = p.x + 4;
+      const px = p.x + BUILDING_SPOT.x;
       ctx.globalAlpha = fade;
       ctx.strokeStyle = '#1a2030';
       ctx.lineWidth = 2.4;
       ctx.lineCap = 'round';
       ctx.beginPath();
-      ctx.moveTo(px, p.y - 44);
+      ctx.moveTo(px, p.y + BUILDING_SPOT.y - 34);
       ctx.lineTo(px, top - 16);
       ctx.stroke();
       const fy = p.y - 56 - rise * (p.y - 56 - (top - 15));

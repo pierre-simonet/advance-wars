@@ -83,14 +83,23 @@ function drawFlag(ctx, px, py, poleH, w, h, color, dark, time, drop) {
   ctx.stroke();
 }
 
-/** `cx, cy` is the tile centre. `flash` 0..1 whitens the flag after a takeover. */
+/**
+ * Where the middle of a building's base sits, from the centre of its tile: a
+ * little toward the back, so a unit fits in front. Any further and the base
+ * leaves its paved pad and the tile, and the building seems to hover.
+ */
+export const BUILDING_SPOT = { x: 2, y: -3 };
+/** The paved pad under a building, as a fraction of the tile. Wide enough to hold the HQ's base at BUILDING_SPOT. */
+export const PAD_SIZE = 0.86;
+const BASE_Y = -1; // where the middle of the base is in the artwork
+
+/** `cx, cy` is the tile centre. */
 export function drawBuilding(ctx, b, cx, cy, time, alpha = 1, dim = false) {
-  const by = cy - 4; // sits toward the back of the tile so a unit fits in front
   const prev = ctx.globalAlpha;
   const capture = dim ? CAPTURE_POINTS : b.capture; // no live progress on a tile the viewer cannot see
   const drop = 1 - capture / CAPTURE_POINTS;
   ctx.save();
-  ctx.translate(cx, by);
+  ctx.translate(cx + BUILDING_SPOT.x, cy + BUILDING_SPOT.y - BASE_Y * SIZE_UP);
   ctx.scale(SIZE_UP, SIZE_UP);
   ctx.imageSmoothingQuality = 'high';
   blit(ctx, buildingSprite(b.type, b.owner, dim), 0, 0, alpha);
@@ -103,11 +112,12 @@ export function drawBuilding(ctx, b, cx, cy, time, alpha = 1, dim = false) {
     const bw = 30;
     ctx.fillStyle = 'rgba(10,14,22,0.85)';
     ctx.beginPath();
-    ctx.roundRect(cx - bw / 2 - 1.5, cy + 9, bw + 3, 7, 3);
+    const barX = cx + 6 - bw / 2; // beside the unit that is capturing, which stands front left
+    ctx.roundRect(barX - 1.5, cy + 3, bw + 3, 7, 3);
     ctx.fill();
     ctx.fillStyle = '#ffd34d';
     ctx.beginPath();
-    ctx.roundRect(cx - bw / 2, cy + 10.5, Math.max(2, (bw * capture) / CAPTURE_POINTS), 4, 2);
+    ctx.roundRect(barX, cy + 4.5, Math.max(2, (bw * capture) / CAPTURE_POINTS), 4, 2);
     ctx.fill();
   }
 }

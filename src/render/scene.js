@@ -18,10 +18,11 @@ import { drawEffect, label } from './effects.js';
 
 const HW = TILE_W / 2;
 const HH = TILE_H / 2;
-// On a building tile the building sits toward the back and the unit toward
-// the front, so neither hides the other.
-const BUILDING_SHIFT = { x: 6, y: -6 };
-const UNIT_SHIFT = { x: -12, y: 6 };
+// On a building tile the building sits toward the back (BUILDING_SPOT in
+// buildings.js) and the unit toward the front left, so neither hides the other.
+// The shift keeps the unit's feet on the building's own pad: any further and
+// it seems to stand on the next tile.
+const UNIT_SHIFT = { x: -8, y: 2 };
 const ON_BUILDING_SCALE = 0.9; // a unit standing on a building is drawn a little smaller
 const XRAY = 0.5; // a unit hidden behind tall scenery is redrawn over it at this opacity
 
@@ -282,7 +283,7 @@ export function render(ctx, view) {
     }
     const { x: cx, y: cy } = gridToScreen(it.x, it.y);
     if (it.kind === 'feature') drawFeature(ctx, it.type, it.x, it.y, cx, cy, 1, it.dim, state.theme);
-    else drawBuilding(ctx, it.b, cx + BUILDING_SHIFT.x, cy + BUILDING_SHIFT.y, time, 1, it.dim);
+    else drawBuilding(ctx, it.b, cx, cy, time, 1, it.dim);
     for (const hidden of it.behind) paintUnit(hidden, XRAY);
   }
 

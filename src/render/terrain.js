@@ -6,7 +6,7 @@ import { TILE_W, TILE_H, gridToScreen } from '../iso.js';
 import { roadMask, ROAD_DIRS } from '../roads.js';
 import { INK, shade, hash2, poly, line } from './palette.js';
 import { sprite, blit, toIcon } from './sprite.js';
-import { buildingArt } from './buildings.js';
+import { buildingArt, PAD_SIZE } from './buildings.js';
 
 const HW = TILE_W / 2;
 const HH = TILE_H / 2;
@@ -144,7 +144,7 @@ function paintLand(g, type, cx, cy, a, b, mask, th = THEME.summer) {
     }
   } else if (type === 'city' || type === 'hq') {
     if (mask) paintRoad(g, cx, cy, mask);
-    diamond(g, cx, cy, 0.78);
+    diamond(g, cx, cy, PAD_SIZE);
     g.fillStyle = '#d6cfb6';
     g.fill();
     g.strokeStyle = '#a79d7e';
