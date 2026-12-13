@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { TERRAIN, UNITS, BOARD_SIZES, REPAIR_HP } from '../src/data.js';
-import { createGame, applyAction, legalActions, mergeTargets, hqOf, unitCapOf, canRecruit } from '../src/logic.js';
+import { createGame, applyAction, legalActions, mergeTargets, hqOf, unitCapOf, canRecruit, armyStatus } from '../src/logic.js';
 import { generateMap, allBuildingsReachable } from '../src/map.js';
 import { aiNextAction } from '../src/ai.js';
 import { MISSIONS, createMission } from '../src/scenarios.js';
@@ -202,4 +202,19 @@ test('contested cities never replace a road tile, on any size', () => {
       }
     }
   }
+});
+
+// ---------- army size ----------
+
+test('army status counts a side\'s own units against the cap of the match', () => {
+  const army = (n, owner = 0) => Array.from({ length: n }, (_, i) => unit(owner * 50 + i + 1, 'infantry', owner, i % 12, owner * 6 + Math.floor(i / 12)));
+  const s = (mine, theirs, extra = {}) => stateWith({ units: [...army(mine), ...army(theirs, 1)], ...extra });
+  assert.deepEqual(armyStatus(s(0, 3), 0), { count: 0, cap: 8, level: 'open' });
+  assert.deepEqual(armyStatus(s(6, 8), 0), { count: 6, cap: 8, level: 'open' });
+  assert.deepEqual(armyStatus(s(7, 0), 0), { count: 7, cap: 8, level: 'last' });
+  assert.deepEqual(armyStatus(s(8, 2), 0), { count: 8, cap: 8, level: 'full' });
+  assert.deepEqual(armyStatus(s(8, 2), 1), { count: 2, cap: 8, level: 'open' });
+  assert.deepEqual(armyStatus(s(11, 0, { size: 16, unitCap: 12 }), 0), { count: 11, cap: 12, level: 'last' });
+  const { unitCap, ...old } = s(8, 0);
+  assert.deepEqual(armyStatus(old, 0), { count: 8, cap: 8, level: 'full' }, 'a save without a cap uses 8');
 });

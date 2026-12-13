@@ -6,7 +6,10 @@ import { terrainIcon } from '../render/terrain.js';
 import { unitIcon } from '../render/units.js';
 import { $, el } from './dom.js';
 
-export function updateTopBar({ player, aiTurn, day, funds, income, fundsOwner }) {
+let armyIconOf = -1;
+
+/** `army` is { count, cap, level } for the side whose funds are shown; the enemy's is never shown. */
+export function updateTopBar({ player, aiTurn, day, funds, income, fundsOwner, army }) {
   $('dot').style.background = FACTION[player];
   $('who').textContent = FACTION_NAME[player] + (aiTurn ? ' (AI)' : '');
   $('day').textContent = `Day ${day}`;
@@ -14,6 +17,15 @@ export function updateTopBar({ player, aiTurn, day, funds, income, fundsOwner })
   $('income').textContent = `+${income}`;
   $('funds-box').hidden = false;
   $('funds-box').style.borderColor = FACTION[fundsOwner];
+  if (armyIconOf !== fundsOwner) {
+    armyIconOf = fundsOwner;
+    $('army-icon').replaceChildren(unitIcon('infantry', fundsOwner, 40));
+  }
+  $('army').textContent = `${army.count} / ${army.cap}`;
+  $('army-box').className = `card army-${army.level}`;
+  $('army-box').setAttribute('aria-label', `Units: ${army.count} of ${army.cap}`);
+  $('army-box').style.borderColor = FACTION[fundsOwner];
+  $('army-box').hidden = false;
 }
 
 export function setHint(text) {

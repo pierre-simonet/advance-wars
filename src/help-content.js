@@ -109,7 +109,7 @@ export function howToPlay() {
       lines: [
         'A skirmish starts with an empty board: tap your HQ to recruit your first unit.',
         `Each building you own pays ${INCOME_PER_BUILDING} at the start of your turn.`,
-        `Tap your empty HQ or city to recruit. New units act next turn. At most ${UNIT_CAP} units per side (${UNIT_CAP_LARGE} on a large map).`,
+        `Tap your empty HQ or city to recruit. New units act next turn. At most ${UNIT_CAP} units per side (${UNIT_CAP_LARGE} on a large map): the counter under your funds shows how many you have.`,
       ],
     },
     {

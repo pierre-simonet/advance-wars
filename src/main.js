@@ -6,7 +6,7 @@ import { screenToGrid, viewToWorld } from './iso.js';
 import {
   createGame, applyAction, movementRange, pathTo, attackTargets, attackReach, previewAttack, canAttack,
   canCapture, canRecruit, unitAt, unitById, buildingAt, visibleTiles, incomeFor, idx, inBounds,
-  mergeTargets, useBoard, hqOf, unitCapOf,
+  mergeTargets, useBoard, hqOf, armyStatus,
 } from './logic.js';
 import { MISSIONS, createMission } from './scenarios.js';
 import { aiNextAction } from './ai.js';
@@ -197,6 +197,7 @@ function refresh() {
     funds: state.funds[fundsOf],
     income: incomeFor(state, fundsOf),
     fundsOwner: fundsOf,
+    army: armyStatus(state, fundsOf),
   });
   $('btn-end').disabled = !humanTurn() || ui.busy;
   $('btn-next').disabled = !humanTurn() || ui.busy || !['idle', 'selected', 'inspect'].includes(ui.mode) ||
@@ -421,7 +422,8 @@ function openShop(i) {
   const me = state.current;
   ui.mode = 'shop';
   ui.recruitAt = i;
-  const capped = state.units.filter((u) => u.owner === me).length >= unitCapOf(state);
+  const army = armyStatus(state, me);
+  const capped = army.level === 'full';
   const facts = new Map(unitFacts().map((f) => [f.type, f]));
   const rows = UNIT_TYPES.map((type) => {
     const f = facts.get(type);
@@ -429,7 +431,7 @@ function openShop(i) {
     return { ...f, reason };
   });
   sound.play('menu');
-  showShop({ funds: state.funds[me], owner: me, rows }, doRecruit, () => {
+  showShop({ funds: state.funds[me], owner: me, rows, army }, doRecruit, () => {
     clearSelection();
     refresh();
   });

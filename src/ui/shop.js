@@ -6,9 +6,14 @@ import { $, el } from './dom.js';
 const REASON = { funds: 'Not enough funds', cap: 'Unit limit reached' };
 const SETTLE_MS = 300; // a second tap this soon after the panel opens is the same gesture, not a choice
 
-/** rows: [{ type, name, cost, move, range, vision, role, strong, vulnerable, reason }] */
-export function showShop({ funds, owner, rows }, onBuy, onClose) {
+/**
+ * rows: [{ type, name, cost, move, range, vision, role, strong, vulnerable, reason }]
+ * army: { count, cap, level } of the side that is recruiting
+ */
+export function showShop({ funds, owner, rows, army }, onBuy, onClose) {
   $('shop-funds').textContent = `$${funds}`;
+  $('shop-army').textContent = `Units ${army.count} / ${army.cap}`;
+  $('shop-army').className = `army-${army.level}`;
   const list = $('shop-rows');
   const openedAt = performance.now();
   const buy = (type) => {

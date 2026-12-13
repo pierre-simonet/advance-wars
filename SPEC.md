@@ -175,6 +175,9 @@ load. If storage is unavailable the game still runs, without saves.
   hit next turn.
 - **Recruiting.** Tap your empty HQ or city. Each row shows the unit's cost,
   move, range, vision, role and matchups before you pay.
+- **Army count.** Under the funds, "5 / 8" shows how many units you have and
+  the most you may have. It turns amber with one place left and red when full.
+  The recruit panel repeats it. The enemy's count is never shown.
 - **Info box.** The tile under the cursor (name, defense, owner) and the unit
   on it (HP, move, range).
 - **End turn** asks for confirmation if some of your units have not acted.

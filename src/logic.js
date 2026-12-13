@@ -213,6 +213,16 @@ export function canCapture(state, unit) {
   return b !== null && b.owner !== unit.owner;
 }
 
+/**
+ * How full a player's army is: `level` is 'full' at the unit cap, 'last' with
+ * one place left, otherwise 'open'.
+ */
+export function armyStatus(state, player) {
+  const count = state.units.filter((u) => u.owner === player).length;
+  const cap = unitCapOf(state);
+  return { count, cap, level: count >= cap ? 'full' : count === cap - 1 ? 'last' : 'open' };
+}
+
 export function canRecruit(state, x, y, unitType) {
   const player = state.current;
   const spec = UNITS[unitType];
@@ -220,7 +230,7 @@ export function canRecruit(state, x, y, unitType) {
   const b = buildingAt(state, x, y);
   if (!b || b.owner !== player || unitAt(state, x, y)) return false;
   if (state.funds[player] < spec.cost) return false;
-  return state.units.filter((u) => u.owner === player).length < unitCapOf(state);
+  return armyStatus(state, player).level !== 'full';
 }
 
 /** Tiles a player currently sees, as a Set of tile indexes. */

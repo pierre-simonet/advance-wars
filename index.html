@@ -25,10 +25,16 @@
 
     <main id="stage">
       <canvas id="board"></canvas>
-      <div id="funds-box" class="card" hidden>
-        <span class="coin" aria-hidden="true"></span>
-        <b id="funds"></b>
-        <small id="income"></small>
+      <div id="chips">
+        <div id="funds-box" class="card" hidden>
+          <span class="coin" aria-hidden="true"></span>
+          <b id="funds"></b>
+          <small id="income"></small>
+        </div>
+        <div id="army-box" class="card" hidden>
+          <span id="army-icon" aria-hidden="true"></span>
+          <b id="army"></b>
+        </div>
       </div>
       <div id="ai-note" class="card" hidden></div>
       <div id="info-box" hidden></div>
@@ -49,6 +55,7 @@
       <div class="shop-head">
         <strong>Recruit</strong>
         <span id="shop-funds"></span>
+        <span id="shop-army"></span>
         <span class="spacer"></span>
         <button id="shop-close" class="small" type="button">Close</button>
       </div>
