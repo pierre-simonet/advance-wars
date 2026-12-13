@@ -5,6 +5,7 @@ import { INK, ownerColor, ownerDark, shade, poly, line } from './palette.js';
 import { sprite, blit } from './sprite.js';
 
 const DIM = 'rgba(14,18,28,0.5)';
+const SHADOW = 'rgba(0,0,0,0.16)';
 const SIZE_UP = 1.2; // buildings are drawn larger than their artwork so they stand over the units
 
 function isoBox(g, cx, cy, w, h, colL, colR, colTop) {
@@ -21,13 +22,28 @@ function wallRect(g, cx, cy, w, side, u, v, du, dv, fill) {
   poly(g, [p(u, v), p(u + du, v), p(u + du, v + dv), p(u, v + dv)], fill, INK, 0.7);
 }
 
+/**
+ * Shadow a box of half-width `w` based at (cx, cy) casts on the ground, with
+ * the light coming from the left: its footprint slid `len` to the right. Only
+ * the strip that shows past the right wall is drawn, so it stays attached to
+ * the base.
+ */
+function castShadow(g, cx, cy, w, len) {
+  const dy = len * 0.2;
+  g.fillStyle = SHADOW;
+  g.beginPath();
+  g.moveTo(cx, cy + w / 2);
+  g.lineTo(cx + len, cy + w / 2 + dy);
+  g.lineTo(cx + w + len, cy + dy);
+  g.lineTo(cx + len, cy - w / 2 + dy);
+  g.lineTo(cx, cy - w / 2);
+  g.closePath();
+  g.fill();
+}
+
 function cityArt(g, owner) {
   const roof = ownerColor(owner);
-  // ground shadow
-  g.fillStyle = 'rgba(0,0,0,0.22)';
-  g.beginPath();
-  g.ellipse(4, 3, 17, 7, 0, 0, Math.PI * 2);
-  g.fill();
+  castShadow(g, 0, -1, 13, 7);
   isoBox(g, 0, -1, 13, 17, '#f3ead6', '#c9bc9f', roof);
   poly(g, [[0, -22.5], [8, -18], [0, -13.5], [-8, -18]], shade(roof, 0.25), null);
   for (const v of [3.5, 10]) {
@@ -42,10 +58,7 @@ function cityArt(g, owner) {
 function hqArt(g, owner) {
   const main = ownerColor(owner);
   const dark = ownerDark(owner);
-  g.fillStyle = 'rgba(0,0,0,0.25)';
-  g.beginPath();
-  g.ellipse(5, 3, 20, 8, 0, 0, Math.PI * 2);
-  g.fill();
+  castShadow(g, 0, -1, 16, 8);
   isoBox(g, 0, -1, 16, 13, '#e6e9f0', '#aeb5c4', shade(main, 0.1));
   wallRect(g, 0, -1, 16, -1, 0.38, 0, 0.26, 8, '#3a4252'); // gate
   for (const u of [0.12, 0.44, 0.72]) wallRect(g, 0, -1, 16, 1, u, 5, 0.16, 4, '#465672');
