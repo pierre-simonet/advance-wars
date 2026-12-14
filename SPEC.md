@@ -10,17 +10,52 @@ All numbers below come from `src/data.js`.
   They are generated from an integer seed (mulberry32). The same seed and size
   always give the same map. The positions below are for Medium; other sizes
   scale (Blue HQ two tiles in from the bottom corner, Red HQ at (1,1)).
-- Where the road crosses water it becomes a bridge.
+- Where a road crosses water it becomes a bridge.
 - Large maps have up to 8 neutral cities instead of 6.
-- The seed also picks the season (summer, autumn or winter). Seasons only
-  change how the map looks.
 - The map is symmetric under a 180-degree rotation, so both sides get the same
   terrain.
 - Blue HQ at (10,10), Red HQ at (1,1). A road links them. The 3x3 area around
   each HQ is clear.
-- 6 neutral cities: 2 near each HQ, 2 on the centre line at equal distance from
-  both HQs.
-- Every building is reachable on foot from both HQs.
+- 6 neutral cities: 2 near each HQ and 2 contested ones, mirror images of each
+  other.
+- Every building is reachable on foot from both HQs, and vehicles can drive
+  from one HQ to the other.
+
+### Fields
+
+A skirmish is played on one of five fields, chosen in the New match panel.
+"Random" (the default) lets the seed pick. A field sets the look of the map and
+its recipe: how much forest, mountain and water it has and which shapes it
+takes. It never changes the terrain rules: a cactus or palm grove is a forest
+and a mesa is a mountain.
+
+| Field     | Made of                                        | Shapes                           |
+|-----------|------------------------------------------------|----------------------------------|
+| Grassland | A bit of everything                            | classic, river, lake, woods, open |
+| Autumn    | Half as much forest again, fewer mountains     | woods (often), river, classic, lake |
+| Snow      | Half as many mountains again, a little less water | pass (often), lake, classic, woods |
+| Desert    | A quarter of the forest, half as many mountains again, no water but one oasis | open, pass, classic |
+| Islands   | Sea, more forest, few mountains                | islands (often), river, lake     |
+
+### Shapes
+
+The seed picks one of the field's shapes, then the details.
+
+- **Classic.** Forest, mountains and ponds scattered either side of the road.
+  Here, and on every shape below that does not say otherwise, the contested
+  cities stand on the centre line, at the same distance from both HQs.
+- **River.** A river runs from one edge to the other between the two sides.
+  The only ways over are the road bridge in the centre and the contested
+  cities, which stand in the river.
+- **Pass.** The same with a mountain ridge: vehicles get through on the road
+  and through the contested cities; infantry can also climb over.
+- **Lake.** A lake fills the centre and the road crosses it on a long bridge.
+- **Woods.** Forest nearly everywhere.
+- **Open.** Little cover; side roads lead to one near city and to the
+  contested cities.
+- **Islands.** Between a third and 60% of the map is sea. Each HQ, the centre and the
+  contested cities have an island of their own, and every building is joined
+  to the road by road and bridge.
 
 ## Terrain
 
@@ -140,10 +175,13 @@ its path.
   next-best options, takes fights it should not, sometimes skips recruiting and
   buys mostly infantry and scouts.
 - **Hard** takes its five best-scored options for a unit, plays each one out
-  followed by the enemy's whole reply turn (as Normal would play it), and keeps
+  followed by the enemy's reply (as Normal would move its units), and keeps
   the option that leaves the best position (unit value, buildings, capture
-  progress). It also values finishing damaged units, hunting artillery and
-  clearing enemies near its HQ, and buys to counter the enemy's tanks.
+  progress). The reply covers the enemy's units, not what it recruits
+  afterwards: otherwise killing a unit would look bad whenever the enemy is at
+  its unit limit with money to spare. It also values finishing damaged units,
+  hunting artillery and clearing enemies near its HQ, and buys to counter the
+  enemy's tanks.
 
 ## Fog of war (optional, chosen at start)
 
@@ -173,6 +211,8 @@ load. If storage is unavailable the game still runs, without saves.
   and asks for confirmation.
 - **Enemy reach.** Tap an enemy unit to see where it can move and what it can
   hit next turn.
+- **New match.** Opponent, AI difficulty, map size, field (Random or one of
+  the five), map seed and fog of war.
 - **Recruiting.** Tap your empty HQ or city. Each row shows the unit's cost,
   move, range, vision, role and matchups before you pay.
 - **Army count.** Under the funds, "5 / 8" shows how many units you have and
@@ -209,7 +249,7 @@ remembered on the device. Each has a hand-made map and a short briefing.
 | 4 | Big guns      | Artillery                        | 12x12 | Normal |
 | 5 | Final push    | Everything                       | 12x12 | Hard   |
 
-Mission 5 uses a generated map (seed 2024) on which each side starts with
+Mission 5 uses a generated map (grassland, seed 2025: open ground) on which each side starts with
 2 infantry, 1 scout, 1 tank and 1 artillery next to its HQ. The win conditions
 are the usual ones.
 

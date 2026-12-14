@@ -13,7 +13,19 @@ export const UNIT_CAP = 8;
 export const UNIT_CAP_LARGE = 12;
 export const unitCapFor = (size) => (size >= BOARD_SIZES.large ? UNIT_CAP_LARGE : UNIT_CAP);
 export const REPAIR_HP = 2; // healed at the start of your turn on a building you own
-export const THEMES = ['summer', 'autumn', 'winter'];
+/**
+ * The fields a skirmish can be played on. A field decides how the map looks and
+ * what it is made of (see the recipes in map.js). It never changes the rules: a
+ * palm grove is a forest and a mesa is a mountain.
+ */
+export const FIELDS = {
+  summer: { name: 'Grassland' },
+  autumn: { name: 'Autumn' },
+  winter: { name: 'Snow' },
+  desert: { name: 'Desert' },
+  tropical: { name: 'Islands' },
+};
+export const FIELD_KEYS = Object.keys(FIELDS);
 export const CAPTURE_POINTS = 20;
 export const INCOME_PER_BUILDING = 100;
 export const BUILDING_VISION = 2;

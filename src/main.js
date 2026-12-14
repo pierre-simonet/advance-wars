@@ -1,7 +1,7 @@
 // The game controller: selection, commands, turns. All rules live in logic.js,
 // all drawing in render/, all panels in ui/.
 
-import { SIZE, TERRAIN, UNITS, UNIT_TYPES, CAPTURE_POINTS, INCOME_PER_BUILDING, BOARD_SIZES } from './data.js';
+import { SIZE, TERRAIN, UNITS, UNIT_TYPES, CAPTURE_POINTS, INCOME_PER_BUILDING, BOARD_SIZES, FIELD_KEYS } from './data.js';
 import { screenToGrid, viewToWorld } from './iso.js';
 import {
   createGame, applyAction, movementRange, pathTo, attackTargets, attackReach, previewAttack, canAttack,
@@ -65,6 +65,7 @@ const ui = {
   joinTargets: new Map(), // tile index -> friendly unit that can be joined
   recap: null, // what the enemy did last turn
   newSize: 'medium',
+  newField: 'random', // 'random' or a key of FIELDS
   pending: null, // forecast entry awaiting confirmation
   back: null, // mode to return to from the forecast
   busy: false, // an action is being played
@@ -837,6 +838,13 @@ function setSize(key) {
   for (const k of Object.keys(BOARD_SIZES)) $(`size-${k}`).classList.toggle('on', k === key);
 }
 
+const FIELD_CHOICES = ['random', ...FIELD_KEYS];
+
+function setField(key) {
+  ui.newField = key;
+  for (const k of FIELD_CHOICES) $(`field-${k}`).classList.toggle('on', k === key);
+}
+
 function renderMissions() {
   const progress = getPref('campaign', 0);
   const list = $('mission-list');
@@ -909,7 +917,7 @@ function resetView() {
 
 function newMatch() {
   const seed = Math.max(1, Math.floor(Number($('seed').value)) || 1);
-  openMatch(createGame({ seed, mode: ui.newMode, fog: $('fog').checked, difficulty: ui.newDifficulty, size: BOARD_SIZES[ui.newSize] }));
+  openMatch(createGame({ seed, mode: ui.newMode, fog: $('fog').checked, difficulty: ui.newDifficulty, size: BOARD_SIZES[ui.newSize], field: ui.newField }));
   showBanner({ player: 0, day: 1 });
   beginTurn();
   if (!getPref('guideSeen', false)) {
@@ -943,6 +951,7 @@ $('recap').addEventListener('click', () => {
 $('tab-skirmish').addEventListener('click', () => setTab('skirmish'));
 $('tab-campaign').addEventListener('click', () => setTab('campaign'));
 for (const k of Object.keys(BOARD_SIZES)) $(`size-${k}`).addEventListener('click', () => setSize(k));
+for (const k of FIELD_CHOICES) $(`field-${k}`).addEventListener('click', () => setField(k));
 $('opt-battle').addEventListener('change', () => setPref('battle', $('opt-battle').checked));
 $('btn-brief').addEventListener('click', () => {
   $('overlay-brief').hidden = true;

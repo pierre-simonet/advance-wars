@@ -2,7 +2,7 @@
 // figure is read from data.js so the guide cannot drift from the rules.
 
 import {
-  TERRAIN, UNITS, UNIT_TYPES, BASE_DAMAGE, CAPTURE_POINTS, INCOME_PER_BUILDING, UNIT_CAP, UNIT_CAP_LARGE, MAX_HP, BUILDING_VISION, REPAIR_HP,
+  TERRAIN, UNITS, UNIT_TYPES, BASE_DAMAGE, CAPTURE_POINTS, INCOME_PER_BUILDING, UNIT_CAP, UNIT_CAP_LARGE, MAX_HP, BUILDING_VISION, REPAIR_HP, FIELDS,
 } from './data.js';
 
 /** Base damage at or above this counts as a strong matchup. */
@@ -110,6 +110,14 @@ export function howToPlay() {
         'A skirmish starts with an empty board: tap your HQ to recruit your first unit.',
         `Each building you own pays ${INCOME_PER_BUILDING} at the start of your turn.`,
         `Tap your empty HQ or city to recruit. New units act next turn. At most ${UNIT_CAP} units per side (${UNIT_CAP_LARGE} on a large map): the counter under your funds shows how many you have.`,
+      ],
+    },
+    {
+      title: 'Fields',
+      lines: [
+        `A skirmish is played on one of these fields: ${Object.values(FIELDS).map((f) => f.name.toLowerCase()).join(', ')}. Choose one when you start a match, or leave it on Random.`,
+        'A field changes how the map looks and what it is made of, never the rules: a cactus or palm grove is a forest, a mesa is a mountain.',
+        'The seed decides the shape of the map: a river or a mountain ridge to get across, a lake, deep woods, open ground, or islands joined by bridges.',
       ],
     },
     {

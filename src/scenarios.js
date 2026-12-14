@@ -128,7 +128,8 @@ export const MISSIONS = [
       'Take cities early, keep damaged units on your buildings to repair them, and join two weak units into one.',
     ],
     difficulty: 'hard',
-    seed: 2024,
+    seed: 2025,
+    field: 'summer', // with this seed: open ground, as the briefing says
   },
 ];
 
@@ -164,7 +165,7 @@ export function createMission(index) {
   const m = MISSIONS[index];
   if (!m) throw new Error(`no mission ${index}`);
   if (m.seed !== undefined) {
-    const s = createGame({ seed: m.seed, mode: 'ai', difficulty: m.difficulty });
+    const s = createGame({ seed: m.seed, field: m.field, mode: 'ai', difficulty: m.difficulty });
     const units = fieldArmies(s.size);
     return { ...s, units, nextId: units.length + 1, options: { ...s.options, mission: index } };
   }

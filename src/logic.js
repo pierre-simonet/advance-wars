@@ -3,7 +3,7 @@
 // State shape:
 //   { seed, size, tiles: string[size*size], buildings: [{type, owner, x, y, capture}],
 //     units: [{id, type, owner, x, y, hp, moved, done}], funds: [n, n],
-//     current: 0|1, day, winner: null|0|1, nextId, unitCap, theme,
+//     current: 0|1, day, winner: null|0|1, nextId, unitCap, theme (the field, a key of FIELDS),
 //     stats: [{built, lost, kills, captured}, ...], options: {mode, fog, difficulty} }
 //   Older saves have no size, unitCap, theme or stats: they read as 12, 8,
 //   'summer' and zeros.
@@ -16,7 +16,7 @@
 
 import {
   SIZE, DEFAULT_SIZE, MAX_HP, UNIT_CAP, CAPTURE_POINTS, INCOME_PER_BUILDING, BUILDING_VISION, REPAIR_HP,
-  TERRAIN, UNITS, UNIT_TYPES, BASE_DAMAGE, THEMES,
+  TERRAIN, UNITS, UNIT_TYPES, BASE_DAMAGE,
   setBoardSize, unitCapFor, hqPositions,
 } from './data.js';
 import { generateMap } from './map.js';
@@ -57,13 +57,16 @@ export function emptyState(overrides = {}) {
   };
 }
 
-/** A new skirmish. Nobody starts with units: each side recruits its own from its HQ. */
-export function createGame({ seed = 1, mode = 'hotseat', fog = false, difficulty = 'normal', size = DEFAULT_SIZE } = {}) {
-  const { tiles, buildings } = generateMap(seed, size);
+/**
+ * A new skirmish. Nobody starts with units: each side recruits its own from its HQ.
+ * `field` is a key of FIELDS; anything else ('random') lets the seed pick one.
+ */
+export function createGame({ seed = 1, mode = 'hotseat', fog = false, difficulty = 'normal', size = DEFAULT_SIZE, field = 'random' } = {}) {
+  const { tiles, buildings, field: theme } = generateMap(seed, size, field);
   const state = emptyState({
     seed, size, tiles, buildings,
     unitCap: unitCapFor(size),
-    theme: THEMES[seed % THEMES.length],
+    theme,
     options: { mode, fog, difficulty },
   });
   state.funds[0] = incomeFor(state, 0);

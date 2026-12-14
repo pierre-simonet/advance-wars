@@ -4,7 +4,7 @@
 import { SIZE } from '../data.js';
 import { TILE_W, TILE_H, gridToScreen } from '../iso.js';
 import { roadMask, ROAD_DIRS } from '../roads.js';
-import { INK, shade, hash2, poly, line } from './palette.js';
+import { INK, shade, hash2, poly, line, disc } from './palette.js';
 import { sprite, blit, toIcon } from './sprite.js';
 import { buildingArt, PAD_SIZE } from './buildings.js';
 
@@ -15,7 +15,16 @@ const SINK = 5; // how far water sits below land
 const LAYER_SCALE = 3;
 const DIM = 'rgba(14,18,28,0.5)';
 
-// One palette per season. A match keeps its theme for its whole length.
+// Rock colours of a mountain: back peak, main peak, and what lies on the summit.
+const ROCK = {
+  back: '#7d7868', backLit: '#a39d88', backDark: '#6d6859',
+  dark: '#6f6a5c', lit: '#b0aa94', litAlt: '#aaa48e',
+  cap: '#f6f8fb', capShade: '#cfd9e6', capBack: '#eef2f7',
+};
+
+// One palette per field (see FIELDS in data.js). A match keeps its field for
+// its whole length. `tree` and `mesa` pick the art of forests and mountains;
+// the rules of the tile stay those of a forest and a mountain.
 const THEME = {
   summer: {
     plains: '#8ccb5e', forest: '#74b652', mountain: '#9db574', water: '#3f96de',
@@ -31,9 +40,38 @@ const THEME = {
     plains: '#eef3f8', forest: '#dde7ef', mountain: '#d3dce6', water: '#74b6e2',
     capLit: '#cdd8e2', capDark: '#a9b8c8', sand: '#f7f4ea',
     treeLit: '#5aa184', treeDark: '#2c6a59', treeSnow: true, flowers: false,
+    rock: { ...ROCK, back: '#7f8794', backLit: '#aab3c0', backDark: '#6c7480', dark: '#6d7582', lit: '#b9c2cf', litAlt: '#b0bac8' },
+  },
+  desert: {
+    plains: '#e9cf8b', forest: '#e2c57f', mountain: '#dcb277', water: '#35b3c4',
+    capLit: '#c9a55e', capDark: '#a78546', sand: '#b4cf70', // greenery round the oasis
+    treeLit: '#6dbb5c', treeDark: '#2f7f47', treeSnow: false, flowers: false,
+    tree: 'cactus', mesa: { lit: '#e39b5c', dark: '#b4683f', top: '#f4c487' },
+    ripples: true, road: '#b9ab94', roadEdge: '#85796a',
+  },
+  tropical: {
+    plains: '#7fd36d', forest: '#63c064', mountain: '#93bf7f', water: '#27b7c9',
+    capLit: '#59a84c', capDark: '#3f8540', sand: '#f7e7b2',
+    treeLit: '#45ba5c', treeDark: '#1f7f48', treeSnow: false, flowers: true,
+    tree: 'palm',
+    rock: { ...ROCK, back: '#66705a', backLit: '#93a07f', backDark: '#586250', dark: '#5a6450', lit: '#a3b08c', litAlt: '#9aa884', cap: '#63c26a', capShade: '#3f9a52', capBack: '#58b862' },
   },
 };
 const themeOf = (name) => THEME[name] ?? THEME.summer;
+
+/**
+ * The colour a field gives the ground of a terrain type, for views that paint
+ * their own backdrop. Null where the field has nothing of its own to say
+ * (grassland, roads, buildings).
+ */
+export function fieldGround(theme, type) {
+  const th = THEME[theme];
+  if (!th || th === THEME.summer) return null;
+  if (type === 'plains' || type === 'water') return th[type];
+  if (type === 'forest') return th.tree ? th.forest : th.treeLit;
+  if (type === 'mountain') return th.mesa?.lit ?? th.rock?.backLit ?? null;
+  return null;
+}
 const groundOf = (th, type) => th[type] ?? th.plains;
 const SOIL_LIT = '#a8713f';
 const SOIL_DARK = '#7d5230';
@@ -70,15 +108,17 @@ export function drawBackdrop(ctx, w, h) {
   ctx.fillRect(0, 0, w, h);
 }
 
-function paintRoad(g, cx, cy, mask) {
+function paintRoad(g, cx, cy, mask, th = THEME.summer) {
+  const fill = th.road ?? ROAD_FILL;
+  const edge = th.roadEdge ?? ROAD_EDGE;
   const arms = ROAD_DIRS.filter(([bit]) => mask & bit).map(([, dx, dy]) => [cx + ((dx - dy) * HW) / 2, cy + ((dx + dy) * HH) / 2]);
-  for (const [ex, ey] of arms) line(g, cx, cy, ex, ey, ROAD_EDGE, 13, 'butt');
-  g.fillStyle = ROAD_EDGE;
+  for (const [ex, ey] of arms) line(g, cx, cy, ex, ey, edge, 13, 'butt');
+  g.fillStyle = edge;
   g.beginPath();
   g.ellipse(cx, cy, 9, 6.2, 0, 0, Math.PI * 2);
   g.fill();
-  for (const [ex, ey] of arms) line(g, cx, cy, ex, ey, ROAD_FILL, 9.5, 'butt');
-  g.fillStyle = ROAD_FILL;
+  for (const [ex, ey] of arms) line(g, cx, cy, ex, ey, fill, 9.5, 'butt');
+  g.fillStyle = fill;
   g.beginPath();
   g.ellipse(cx, cy, 7, 4.7, 0, 0, Math.PI * 2);
   g.fill();
@@ -115,9 +155,17 @@ function paintLand(g, type, cx, cy, a, b, mask, th = THEME.summer) {
       const v = hash2(a * 11 + i, b * 5 + 2) - 0.5;
       const px = cx + (u - v) * HW * 0.8;
       const py = cy + (u + v) * HH * 0.8;
-      g.strokeStyle = shade(base, -0.2);
       g.lineWidth = 1;
       g.beginPath();
+      if (th.ripples) {
+        g.strokeStyle = shade(base, -0.12);
+        g.moveTo(px - 5, py);
+        g.quadraticCurveTo(px - 2, py - 1.8, px + 1, py);
+        g.quadraticCurveTo(px + 3.5, py + 1.3, px + 6, py + 0.2);
+        g.stroke();
+        continue;
+      }
+      g.strokeStyle = shade(base, -0.2);
       g.moveTo(px - 2, py);
       g.lineTo(px - 1, py - 2.6);
       g.moveTo(px, py);
@@ -143,7 +191,7 @@ function paintLand(g, type, cx, cy, a, b, mask, th = THEME.summer) {
       g.fill();
     }
   } else if (type === 'city' || type === 'hq') {
-    if (mask) paintRoad(g, cx, cy, mask);
+    if (mask) paintRoad(g, cx, cy, mask, th);
     diamond(g, cx, cy, PAD_SIZE);
     g.fillStyle = '#d6cfb6';
     g.fill();
@@ -151,7 +199,7 @@ function paintLand(g, type, cx, cy, a, b, mask, th = THEME.summer) {
     g.lineWidth = 1;
     g.stroke();
   } else if (type === 'road') {
-    paintRoad(g, cx, cy, mask);
+    paintRoad(g, cx, cy, mask, th);
   }
 }
 
@@ -348,29 +396,127 @@ const FOREST_LAYOUTS = [
   [[-14, 2, 0.9, 0], [-2, -5, 1.1, 0.06], [12, -2, 1.0, -0.05], [4, 8, 1.0, 0.03]],
 ];
 
-function forestArt(g, variant, th = THEME.summer) {
-  const trees = [...FOREST_LAYOUTS[variant]].sort((a, b) => a[1] - b[1]);
-  for (const [x, y, s, tone] of trees) tree(g, x, y, s, tone, th);
-}
-
-function mountainArt(g, variant) {
-  const flip = variant === 1 ? -1 : 1;
-  const X = (v) => v * flip;
+const groundShadow = (g, x, y, rx, ry) => {
   g.fillStyle = 'rgba(0,0,0,0.22)';
   g.beginPath();
-  g.ellipse(4, 6, 24, 8, 0, 0, Math.PI * 2);
+  g.ellipse(x, y, rx, ry, 0, 0, Math.PI * 2);
   g.fill();
+};
+
+/** A branching cactus: the desert's tree. */
+function cactus(g, x, y, s, tone, th, arms) {
+  groundShadow(g, x + 2 * s, y + 0.5, 5.5 * s, 2.2 * s);
+  const lit = shade(th.treeLit, tone);
+  const dark = shade(th.treeDark, tone);
+  const top = y - 19 * s;
+  // [x1, y1, x2, y2, width]: the trunk, then each arm as an elbow.
+  const limbs = [[x, y - 1, x, top, 5 * s]];
+  if (arms & 1) limbs.push([x, y - 8 * s, x - 6 * s, y - 8 * s, 3.4 * s], [x - 6 * s, y - 8 * s, x - 6 * s, y - 14 * s, 3.4 * s]);
+  if (arms & 2) limbs.push([x, y - 11 * s, x + 6 * s, y - 11 * s, 3.4 * s], [x + 6 * s, y - 11 * s, x + 6 * s, y - 16.5 * s, 3.4 * s]);
+  for (const [x1, y1, x2, y2, w] of limbs) line(g, x1, y1, x2, y2, INK, w + 2.2);
+  for (const [x1, y1, x2, y2, w] of limbs) line(g, x1, y1, x2, y2, dark, w);
+  for (const [x1, y1, x2, y2, w] of limbs) {
+    if (x1 === x2) line(g, x1 - w * 0.2, y1 - 1, x2 - w * 0.2, y2 + 0.5, lit, w * 0.42);
+  }
+}
+
+/** A leaning palm: the islands' tree. `lean` is -1 or 1. */
+function palm(g, x, y, s, tone, th, lean) {
+  groundShadow(g, x + 3 * s, y + 0.5, 6.5 * s, 2.4 * s);
+  const lit = shade(th.treeLit, tone);
+  const dark = shade(th.treeDark, tone);
+  const tx = x + lean * 3.5 * s;
+  const ty = y - 20 * s;
+  const trunk = (color, width) => {
+    g.beginPath();
+    g.moveTo(x, y);
+    g.quadraticCurveTo(x - lean * 2.5 * s, y - 10 * s, tx, ty);
+    g.strokeStyle = color;
+    g.lineWidth = width;
+    g.lineCap = 'round';
+    g.stroke();
+  };
+  trunk(INK, 4.2 * s);
+  trunk('#8a6238', 2.6 * s);
+  // Fronds, back ones first: [reach x, drop y, lift of the arch].
+  const fronds = [[-4, -7, 3], [5, -7, 3], [-11, 3, 7], [11, 3, 7], [-7, 7, 5], [7, 7, 5], [0, 8, 2]];
+  const frond = ([dx, dy, lift], color, width) => {
+    g.beginPath();
+    g.moveTo(tx, ty);
+    g.quadraticCurveTo(tx + dx * 0.55 * s, ty + (dy * 0.2 - lift) * s, tx + dx * s, ty + dy * s);
+    g.strokeStyle = color;
+    g.lineWidth = width;
+    g.lineCap = 'round';
+    g.stroke();
+  };
+  for (const f of fronds) frond(f, INK, 4.4 * s);
+  fronds.forEach((f, i) => frond(f, i < 2 || i === 6 ? dark : lit, 2.8 * s));
+  disc(g, tx - 1.2 * s, ty + 1.5 * s, 1.5 * s, '#6b4526', INK, 0.8);
+  disc(g, tx + 1.4 * s, ty + 2 * s, 1.5 * s, '#7d5330', INK, 0.8);
+}
+
+function forestArt(g, variant, th = THEME.summer) {
+  const trees = [...FOREST_LAYOUTS[variant]].sort((a, b) => a[1] - b[1]);
+  if (th.tree === 'cactus') {
+    // Three cacti to a tile, not four: the desert is sparse.
+    trees.slice(1).forEach(([x, y, s, tone], i) => cactus(g, x, y, s * 0.92, tone, th, [3, 1, 2][(i + variant) % 3]));
+  } else if (th.tree === 'palm') {
+    trees.slice(1).forEach(([x, y, s, tone], i) => palm(g, x, y + 2, s * 0.95, tone, th, (i + variant) % 2 ? 1 : -1));
+  } else {
+    for (const [x, y, s, tone] of trees) tree(g, x, y, s, tone, th);
+  }
+}
+
+/** A flat-topped rock: the desert's mountain. */
+function mesaArt(g, variant, c) {
+  const flip = variant === 1 ? -1 : 1;
+  const butte = (ox, oy, k) => {
+    const P = (x, y) => [(ox + x * k) * flip, oy + y * k];
+    const left = [P(-17, -22), P(-2, -16), P(-2, 13), P(-25, 5)];
+    const right = [P(-2, -16), P(14, -22), P(23, 5), P(-2, 13)];
+    poly(g, left, flip > 0 ? c.lit : c.dark);
+    poly(g, right, flip > 0 ? c.dark : c.lit);
+    poly(g, [P(-17, -22), P(-1, -28), P(14, -22), P(-2, -16)], c.top);
+    // strata
+    g.lineWidth = 1;
+    for (const t of [0.3, 0.62]) {
+      const at = ([ax, ay], [bx, by]) => [ax + (bx - ax) * t, ay + (by - ay) * t];
+      const a = at(left[0], left[3]);
+      const m = at(left[1], left[2]);
+      const b = at(right[1], right[2]);
+      g.strokeStyle = 'rgba(92,44,24,0.42)';
+      g.beginPath();
+      g.moveTo(a[0], a[1]);
+      g.lineTo(m[0], m[1]);
+      g.lineTo(b[0], b[1]);
+      g.stroke();
+    }
+  };
+  groundShadow(g, 4, 6, 25, 8);
+  butte(15, 0, 0.5);
+  butte(-2, 0, 1);
+}
+
+function mountainArt(g, variant, th = THEME.summer) {
+  if (th.mesa) {
+    mesaArt(g, variant, th.mesa);
+    return;
+  }
+  const c = th.rock ?? ROCK;
+  const flip = variant === 1 ? -1 : 1;
+  const X = (v) => v * flip;
+  groundShadow(g, 4, 6, 24, 8);
   const order = (pts) => pts.map(([px, py]) => [X(px), py]);
   // back peak
-  poly(g, order([[4, 8], [15, -22], [27, 4], [16, 11]]), '#7d7868');
-  poly(g, order([[4, 8], [15, -22], [16, 11]]), flip > 0 ? '#a39d88' : '#6d6859', null);
+  poly(g, order([[4, 8], [15, -22], [27, 4], [16, 11]]), c.back);
+  poly(g, order([[4, 8], [15, -22], [16, 11]]), flip > 0 ? c.backLit : c.backDark, null);
   // main peak
-  poly(g, order([[-25, 5], [-4, -38], [20, 6], [-3, 13]]), flip > 0 ? '#6f6a5c' : '#aaa48e');
-  poly(g, order([[-25, 5], [-4, -38], [-3, 13]]), flip > 0 ? '#b0aa94' : '#6f6a5c', null);
-  // snow
-  poly(g, order([[-4, -38], [3.5, -24], [-0.5, -27], [-3.6, -22], [-7, -26.5], [-10.5, -24.5]]), '#f6f8fb', INK, 1);
-  poly(g, order([[-4, -38], [3.5, -24], [-0.5, -27], [-3.6, -22]]), flip > 0 ? '#cfd9e6' : '#f6f8fb', null);
-  poly(g, order([[15, -22], [19.4, -12], [15.5, -14.5], [12, -13]]), '#eef2f7', INK, 0.9);
+  poly(g, order([[-25, 5], [-4, -38], [20, 6], [-3, 13]]), flip > 0 ? c.dark : c.litAlt);
+  poly(g, order([[-25, 5], [-4, -38], [-3, 13]]), flip > 0 ? c.lit : c.dark, null);
+  // snow, or greenery on an island
+  poly(g, order([[-4, -38], [3.5, -24], [-0.5, -27], [-3.6, -22], [-7, -26.5], [-10.5, -24.5]]), c.cap, INK, 1);
+  poly(g, order([[-4, -38], [3.5, -24], [-0.5, -27], [-3.6, -22]]), flip > 0 ? c.capShade : c.cap, null);
+  poly(g, order([[15, -22], [19.4, -12], [15.5, -14.5], [12, -13]]), c.capBack, INK, 0.9);
   // ridge line
   g.strokeStyle = 'rgba(26,32,48,0.55)';
   g.lineWidth = 1;
@@ -381,9 +527,9 @@ function mountainArt(g, variant) {
 }
 
 function featureSprite(type, variant, dim, theme) {
-  const key = `f:${type}:${variant}:${dim ? 1 : 0}:${type === 'forest' ? theme : ''}`;
+  const key = `f:${type}:${variant}:${dim ? 1 : 0}:${THEME[theme] ? theme : 'summer'}`;
   if (type === 'forest') return sprite(key, 64, 52, 32, 36, (g) => forestArt(g, variant, themeOf(theme)), dim ? DIM : null);
-  return sprite(key, 64, 64, 32, 44, (g) => mountainArt(g, variant), dim ? DIM : null);
+  return sprite(key, 64, 64, 32, 44, (g) => mountainArt(g, variant, themeOf(theme)), dim ? DIM : null);
 }
 
 export function hasFeature(type) {

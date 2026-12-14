@@ -218,3 +218,10 @@ test('army status counts a side\'s own units against the cap of the match', () =
   const { unitCap, ...old } = s(8, 0);
   assert.deepEqual(armyStatus(old, 0), { count: 8, cap: 8, level: 'full' }, 'a save without a cap uses 8');
 });
+
+test('the last mission is fought on open grassland, whatever field a skirmish would get', () => {
+  const s = createMission(4);
+  assert.equal(s.theme, 'summer');
+  assert.deepEqual(s.tiles, generateMap(2025, 12, 'summer').tiles);
+  assert.equal(generateMap(2025, 12, 'summer').shape, 'open');
+});

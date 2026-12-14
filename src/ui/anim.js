@@ -137,6 +137,7 @@ export function createRunner({ view, sound, reducedMotion, getState, onBanner, i
       target,
       damage: first.damage,
       counter: counter ? counter.damage : 0,
+      theme: st.theme,
       terrainA: st.tiles[attacker.y * SIZE + attacker.x],
       terrainT: st.tiles[target.y * SIZE + target.x],
     });

@@ -4,6 +4,7 @@
 import { MAX_HP, TERRAIN, UNITS } from '../data.js';
 import { FACTION, FACTION_DARK, INK } from '../render/palette.js';
 import { paintUnitArt } from '../render/units.js';
+import { fieldGround } from '../render/terrain.js';
 import { $ } from './dom.js';
 
 const W = 320;
@@ -13,11 +14,11 @@ const BACKDROP = {
   mountain: ['#b9cfe0', '#9a9482'], city: ['#a9c4dc', '#bdb59a'], hq: ['#a9c4dc', '#c9cfdb'], water: ['#9fd3f2', '#3f96de'],
 };
 
-function side(g, x0, terrain, owner) {
+function side(g, x0, terrain, owner, theme) {
   const [sky, ground] = BACKDROP[terrain] ?? BACKDROP.plains;
   g.fillStyle = sky;
   g.fillRect(x0, 0, W / 2, H);
-  g.fillStyle = ground;
+  g.fillStyle = fieldGround(theme, terrain) ?? ground;
   g.fillRect(x0, 92, W / 2, H - 92);
   g.fillStyle = 'rgba(0,0,0,0.12)';
   g.fillRect(x0, 92, W / 2, 3);
@@ -51,7 +52,7 @@ function hpBar(g, x, hp, name, defense) {
 /**
  * Plays the scene and resolves when it is over. `tween(ms, fn)` comes from the
  * animation runner, so skipping and hidden tabs behave like every other step.
- * b: { attacker, target (units before the attack), damage, counter, terrainA, terrainT }
+ * b: { attacker, target (units before the attack), damage, counter, terrainA, terrainT, theme }
  */
 export async function playBattle({ tween, sound, reducedMotion, quiet = () => false }, b) {
   const box = $('battle');
@@ -67,8 +68,8 @@ export async function playBattle({ tween, sound, reducedMotion, quiet = () => fa
 
   const draw = (ms) => {
     g.setTransform(ratio, 0, 0, ratio, 0, 0);
-    side(g, 0, b.terrainA, b.attacker.owner);
-    side(g, W / 2, b.terrainT, b.target.owner);
+    side(g, 0, b.terrainA, b.attacker.owner, b.theme);
+    side(g, W / 2, b.terrainT, b.target.owner, b.theme);
     g.fillStyle = INK;
     g.fillRect(W / 2 - 1.5, 0, 3, H);
 

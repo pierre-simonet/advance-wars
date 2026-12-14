@@ -312,6 +312,9 @@ button:focus-visible, input:focus-visible { outline: 2px solid var(--accent); ou
 .segmented { display: flex; gap: 6px; }
 .segmented button { flex: 1; min-height: 46px; padding: 4px 6px; }
 .segmented button.on { border-color: var(--accent); color: var(--accent); background: #2f3d5c; }
+.segmented.wrap { display: grid; grid-template-columns: repeat(3, 1fr); }
+.segmented.wrap button { min-height: 42px; padding: 4px 2px; white-space: nowrap; }
+.dot { display: inline-block; width: 10px; height: 10px; margin-right: 5px; border: 1.5px solid var(--ink); border-radius: 50%; vertical-align: -1px; }
 input[type="number"] {
   flex: 1;
   min-width: 0;

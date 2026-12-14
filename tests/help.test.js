@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { UNITS, UNIT_TYPES, CAPTURE_POINTS, INCOME_PER_BUILDING, REPAIR_HP } from '../src/data.js';
+import { UNITS, UNIT_TYPES, CAPTURE_POINTS, INCOME_PER_BUILDING, REPAIR_HP, FIELDS } from '../src/data.js';
 import { unitFacts, terrainFacts, damageTable, howToPlay, STRONG_THRESHOLD } from '../src/help-content.js';
 
 const fact = (type) => unitFacts().find((f) => f.type === type);
@@ -50,5 +50,6 @@ test('how-to-play text carries the rule numbers', () => {
   assert.ok(text.includes(String(CAPTURE_POINTS)));
   assert.ok(text.includes(String(INCOME_PER_BUILDING)));
   assert.ok(text.includes(`${REPAIR_HP} HP back`));
-  assert.deepEqual(howToPlay().map((s) => s.title), ['Goal', 'Your turn', 'Zones', 'Capturing', 'Repair and joining', 'Income and recruiting', 'Fog of war', 'Controls']);
+  assert.deepEqual(howToPlay().map((s) => s.title), ['Goal', 'Your turn', 'Zones', 'Capturing', 'Repair and joining', 'Income and recruiting', 'Fields', 'Fog of war', 'Controls']);
+  for (const f of Object.values(FIELDS)) assert.ok(text.includes(f.name.toLowerCase()), f.name);
 });
