@@ -125,14 +125,19 @@ export function evaluate(state, player, partial = false) {
   return v;
 }
 
-/** The state after the other side has played its whole turn the way the normal AI would. */
+/**
+ * The state after the other side has moved its units the way the normal AI
+ * would. What it recruits afterwards is left out: counting it would make
+ * killing a unit look bad whenever the enemy is at its unit limit with money
+ * to spare, since the kill frees the slot for a fresh unit.
+ */
 function afterEnemyTurn(state) {
   if (state.winner !== null) return state;
   let s = applyAction({ ...state, options: { ...state.options, difficulty: 'normal' } }, { type: 'endTurn' });
   const enemy = s.current;
   for (let i = 0; i < 60 && s.winner === null && s.current === enemy; i++) {
     const action = aiNextAction(s);
-    if (action.type === 'endTurn') break;
+    if (action.type === 'endTurn' || action.type === 'recruit') break;
     s = applyAction(s, action);
   }
   return s;

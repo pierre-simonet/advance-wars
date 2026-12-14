@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createGame, applyAction, legalActions } from '../src/logic.js';
 import { aiNextAction, evaluate } from '../src/ai.js';
-import { actionKey } from './helpers.js';
+import { actionKey, unit, stateWith } from './helpers.js';
 
 const MAX_ACTIONS_PER_TURN = 60;
 
@@ -234,4 +234,28 @@ test('the infantry then takes the HQ its tank left free', () => {
   }
   assert.equal(s.winner, 1);
   assert.equal(s.buildings.find((b) => b.x === 10 && b.y === 10).owner, 1, 'won by taking the HQ');
+});
+
+// ---------- finishing a unit off ----------
+
+test('a hard AI finishes off a weak unit even though that frees a slot for a rich enemy to recruit', () => {
+  // Red is at the unit limit with money to spare: killing its 1 HP gun lets it
+  // buy a fresh tank. That is no reason to leave the gun alive.
+  const buildings = [
+    { type: 'hq', owner: 0, x: 10, y: 10, capture: 20 },
+    { type: 'hq', owner: 1, x: 1, y: 1, capture: 20 },
+  ];
+  const red = [unit(10, 'artillery', 1, 6, 4, { hp: 1 })];
+  // The rest of Red's army is out of the tank's reach.
+  [[0, 0], [2, 0], [3, 0], [0, 2], [0, 3], [2, 2], [3, 1]].forEach(([x, y], i) => red.push(unit(11 + i, 'infantry', 1, x, y, { hp: 1 })));
+  const s = stateWith({
+    buildings,
+    units: [unit(7, 'tank', 0, 7, 4), ...red],
+    funds: [0, 5000],
+    options: { mode: 'ai', fog: false, difficulty: 'hard' },
+  });
+  assert.equal(red.length, 8);
+  let after = s;
+  for (let i = 0; i < 3 && !after.units.find((u) => u.id === 7).done; i++) after = applyAction(after, aiNextAction(after));
+  assert.equal(after.units.some((u) => u.id === 10), false, 'the gun is still alive');
 });
